@@ -1,12 +1,9 @@
 -- =====================================================================
 -- Gestione_Finanze – schema corretto
--- Richiede PostgreSQL 15 o superiore (ON DELETE SET NULL (colonne)).
+-- Richiede PostgreSQL 15 o superiore.
 --
--- Legenda dei commenti, per confrontarlo con il file originale:
---   [ERRORE]  correzione di un errore dello schema originale
---   [CHECK]   vincolo CHECK aggiunto
---   [NUOVO]   colonna, indice o chiave aggiunti
---   [MODIFICA] altro cambiamento
+-- Lo script si può lanciare su un database vuoto o su uno creato con la
+-- versione precedente: la sezione "AGGIORNAMENTO" aggiunge le colonne nuove.
 -- =====================================================================
 
 CREATE SCHEMA IF NOT EXISTS Gestione_Finanze;
@@ -22,7 +19,8 @@ CREATE TABLE IF NOT EXISTS categories
   users_id    int         NOT NULL,
   name        text        NOT NULL,
   archived_at timestamptz,
-  badge_color text       ,
+  badge_color text        NOT NULL DEFAULT 'blue',   -- [REVISIONE] ogni categoria ha sempre un colore
+  is_default  bool        NOT NULL DEFAULT false,    -- [REVISIONE] true solo per la categoria predefinita ("Altro")
   PRIMARY KEY (id)
 );
 
@@ -30,7 +28,7 @@ COMMENT ON COLUMN categories.name IS 'unico per utente, senza distinguere maiusc
 
 COMMENT ON COLUMN categories.archived_at IS 'Vale NULL se la categoria è attiva e ha la data se è archiviata';
 
-COMMENT ON COLUMN categories.badge_color IS 'nome di un colore della palette (vedi ck_categories_badge_color)';
+COMMENT ON COLUMN categories.badge_color IS 'nome di un colore della palette (vedi ck_categories_badge_color), default blue';
 
 CREATE TABLE IF NOT EXISTS current_accounts
 (
@@ -39,14 +37,17 @@ CREATE TABLE IF NOT EXISTS current_accounts
   name            text          NOT NULL,
   account_type    text          NOT NULL DEFAULT 'checking',            -- [NUOVO] tipologia del conto
   opening_balance decimal(12,2) NOT NULL DEFAULT 0,
-  iban            varchar(27)  ,                                        -- [MODIFICA] varchar invece di char: con char(27) i valori più corti venivano riempiti di spazi
+  opening_date    date          NOT NULL DEFAULT current_date,          -- [REVISIONE] giorno a cui si riferisce il saldo iniziale
+  iban            varchar(34)  ,                                        -- [REVISIONE] 34 = lunghezza massima di un IBAN (prima 27, solo italiani)
   bic             varchar(11)  ,
   PRIMARY KEY (id)
 );
 
 COMMENT ON COLUMN current_accounts.account_type IS 'checking | card | cash | savings';
 
-COMMENT ON COLUMN current_accounts.iban IS 'IBAN italiano, 27 caratteri';
+COMMENT ON COLUMN current_accounts.opening_balance IS 'saldo all''inizio del giorno opening_date';
+
+COMMENT ON COLUMN current_accounts.iban IS 'IBAN di qualsiasi paese, salvato senza spazi e in maiuscolo; la cifra di controllo (mod 97) la verifica il backend';
 
 COMMENT ON COLUMN current_accounts.bic IS '8 o 11 caratteri';
 
@@ -70,6 +71,7 @@ CREATE TABLE IF NOT EXISTS recurring_transactions
   frequency     text          NOT NULL,
   add_date      date          NOT NULL,
   end_date      date         ,                                        -- [MODIFICA] rinominato da due_date: è la fine dell'abbonamento, non una scadenza
+  generated_until date       ,                                        -- [REVISIONE] ultima data già elaborata dal job
   PRIMARY KEY (id)
 );
 
@@ -94,6 +96,8 @@ CREATE TABLE IF NOT EXISTS savings_goals
 );
 
 COMMENT ON COLUMN savings_goals.target_amount IS '> 0';
+
+COMMENT ON COLUMN savings_goals.date_goal_achieved IS 'evento storico: resta anche se in seguito il risparmiato scende sotto il target';
 
 CREATE TABLE IF NOT EXISTS transactions
 (
@@ -138,6 +142,28 @@ COMMENT ON COLUMN users.date_of_birth IS 'sotto i 14 anni no';
 COMMENT ON COLUMN users.role IS 'admin | subscriber';
 
 -- ---------------------------------------------------------------------
+-- AGGIORNAMENTO da una versione precedente dello schema  [REVISIONE]
+-- (su un database nuovo queste istruzioni non cambiano nulla)
+-- ---------------------------------------------------------------------
+
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS is_default bool NOT NULL DEFAULT false;
+UPDATE categories SET badge_color = 'blue' WHERE badge_color IS NULL;
+ALTER TABLE categories ALTER COLUMN badge_color SET DEFAULT 'blue';
+ALTER TABLE categories ALTER COLUMN badge_color SET NOT NULL;
+
+ALTER TABLE current_accounts ALTER COLUMN iban TYPE varchar(34);
+ALTER TABLE current_accounts ADD COLUMN IF NOT EXISTS opening_date date NOT NULL DEFAULT current_date;
+
+ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS generated_until date;
+
+-- commenti delle colonne nuove (qui perché le colonne esistono sicuramente)
+COMMENT ON COLUMN categories.is_default IS 'categoria predefinita dell''utente (al massimo una, non archiviabile): riceve i movimenti senza categoria valida';
+
+COMMENT ON COLUMN current_accounts.opening_date IS 'i movimenti da questa data in poi si sommano al saldo iniziale; quelli precedenti servono solo a ricostruire il grafico all''indietro';
+
+COMMENT ON COLUMN recurring_transactions.generated_until IS 'il job genera solo le occorrenze dopo questa data, così un''occorrenza cancellata dall''utente non viene ricreata; NULL = nessuna generata';
+
+-- ---------------------------------------------------------------------
 -- INDICI UNICI
 -- [MODIFICA] spostati prima delle chiavi esterne: le chiavi composte
 -- hanno bisogno che l'indice unico esista già.
@@ -155,8 +181,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS UQ_categories_id_users_id
 CREATE UNIQUE INDEX IF NOT EXISTS UQ_current_accounts_id_users_id
   ON current_accounts (id ASC, users_id ASC);
 
--- [NUOVO] un solo conto per utente (MVP). Per più conti: togliere questo indice
--- e usare invece UNIQUE (users_id, name).
+-- [NUOVO] un solo conto per utente (MVP).
+-- [REVISIONE] Per passare a più conti non basta togliere questo indice: servono anche
+-- i trasferimenti (nuovo valore di type e CHECK da cambiare) e conti archiviabili
+-- invece che cancellabili (vedi FK_current_accounts_TO_transactions).
 CREATE UNIQUE INDEX IF NOT EXISTS UQ_current_accounts_users_id
   ON current_accounts (users_id ASC);
 
@@ -168,6 +196,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS UQ_recurring_transactions_id_users_id
 
 CREATE UNIQUE INDEX IF NOT EXISTS UQ_savings_goals_id_users_id
   ON savings_goals (id ASC, users_id ASC);
+
+-- [REVISIONE] al massimo una categoria predefinita per utente
+CREATE UNIQUE INDEX IF NOT EXISTS UQ_categories_users_id_default
+  ON categories (users_id ASC)
+  WHERE is_default;
 
 -- [NUOVO] una ricorrenza non può generare due volte la stessa occorrenza
 CREATE UNIQUE INDEX IF NOT EXISTS UQ_transactions_recurring_occurrence
@@ -186,12 +219,15 @@ ALTER TABLE current_accounts
     ON DELETE CASCADE;
 
 -- [MODIFICA] composta (conto + utente): una transazione non può usare il conto di un altro utente
+-- [REVISIONE] NO ACTION invece di CASCADE: un conto con movimenti non si cancella
+-- (con più conti si perderebbero dati con un clic). La cancellazione dell'utente
+-- funziona lo stesso, perché NO ACTION si controlla a fine istruzione.
 ALTER TABLE transactions DROP CONSTRAINT IF EXISTS FK_current_accounts_TO_transactions;
 ALTER TABLE transactions
   ADD CONSTRAINT FK_current_accounts_TO_transactions
     FOREIGN KEY (current_accounts_id, users_id)
     REFERENCES current_accounts (id, users_id)
-    ON DELETE CASCADE;
+    ON DELETE NO ACTION;
 
 ALTER TABLE categories DROP CONSTRAINT IF EXISTS FK_users_TO_categories;
 ALTER TABLE categories
@@ -210,12 +246,13 @@ ALTER TABLE transactions
     ON DELETE NO ACTION;
 
 -- [MODIFICA] composta (conto + utente)
+-- [REVISIONE] NO ACTION, come per i movimenti
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS FK_current_accounts_TO_recurring_transactions;
 ALTER TABLE recurring_transactions
   ADD CONSTRAINT FK_current_accounts_TO_recurring_transactions
     FOREIGN KEY (accounts_id, users_id)
     REFERENCES current_accounts (id, users_id)
-    ON DELETE CASCADE;
+    ON DELETE NO ACTION;
 
 -- [MODIFICA] composta (categoria + utente)
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS FK_categories_TO_recurring_transactions;
@@ -319,7 +356,11 @@ ALTER TABLE current_accounts ADD CONSTRAINT ck_current_accounts_account_type
 
 ALTER TABLE current_accounts DROP CONSTRAINT IF EXISTS ck_current_accounts_iban;
 ALTER TABLE current_accounts ADD CONSTRAINT ck_current_accounts_iban
-  CHECK (iban IS NULL OR iban ~ '^IT[0-9]{2}[A-Z][0-9]{10}[A-Z0-9]{12}$');
+  CHECK (iban IS NULL OR iban ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$');  -- [REVISIONE] qualsiasi paese (prima solo IT)
+
+ALTER TABLE current_accounts DROP CONSTRAINT IF EXISTS ck_current_accounts_opening_date;
+ALTER TABLE current_accounts ADD CONSTRAINT ck_current_accounts_opening_date  -- [REVISIONE]
+  CHECK (opening_date BETWEEN DATE '1900-01-01' AND DATE '2100-12-31');
 
 ALTER TABLE current_accounts DROP CONSTRAINT IF EXISTS ck_current_accounts_bic;
 ALTER TABLE current_accounts ADD CONSTRAINT ck_current_accounts_bic
@@ -335,6 +376,11 @@ ALTER TABLE categories DROP CONSTRAINT IF EXISTS ck_categories_badge_color;
 ALTER TABLE categories ADD CONSTRAINT ck_categories_badge_color
   CHECK (badge_color IN ('red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal',
                          'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'pink', 'rose'));
+
+-- [REVISIONE] la categoria predefinita non si archivia
+ALTER TABLE categories DROP CONSTRAINT IF EXISTS ck_categories_default_not_archived;
+ALTER TABLE categories ADD CONSTRAINT ck_categories_default_not_archived
+  CHECK (NOT (is_default AND archived_at IS NOT NULL));
 
 -- transactions
 ALTER TABLE transactions DROP CONSTRAINT IF EXISTS ck_transactions_name_not_blank;
@@ -381,6 +427,11 @@ ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS ck_recurring_transa
 ALTER TABLE recurring_transactions ADD CONSTRAINT ck_recurring_transactions_dates
   CHECK (end_date IS NULL OR end_date >= add_date);
 
+-- [REVISIONE]
+ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS ck_recurring_transactions_generated_until;
+ALTER TABLE recurring_transactions ADD CONSTRAINT ck_recurring_transactions_generated_until
+  CHECK (generated_until IS NULL OR generated_until >= add_date);
+
 -- savings_goals
 ALTER TABLE savings_goals DROP CONSTRAINT IF EXISTS ck_savings_goals_name_not_blank;
 ALTER TABLE savings_goals ADD CONSTRAINT ck_savings_goals_name_not_blank
@@ -391,6 +442,7 @@ ALTER TABLE savings_goals ADD CONSTRAINT ck_savings_goals_target_amount
   CHECK (target_amount > 0);
 
 -- il flag e la data devono dire la stessa cosa
+-- (goal_achieved è un evento storico: non torna false se poi si scollega un movimento)
 ALTER TABLE savings_goals DROP CONSTRAINT IF EXISTS ck_savings_goals_achieved;
 ALTER TABLE savings_goals ADD CONSTRAINT ck_savings_goals_achieved
   CHECK (goal_achieved = (date_goal_achieved IS NOT NULL));
@@ -418,3 +470,124 @@ CREATE INDEX IF NOT EXISTS idx_recurring_transactions_categories_id_users_id
 
 CREATE INDEX IF NOT EXISTS idx_goal_contributions_savings_goals_id_users_id
   ON goal_contributions (savings_goals_id ASC, users_id ASC);
+
+-- [REVISIONE] indici che iniziano con users_id: servono alla cancellazione
+-- a cascata dell'utente e alle liste "i miei obiettivi / le mie ricorrenze"
+CREATE INDEX IF NOT EXISTS idx_recurring_transactions_users_id
+  ON recurring_transactions (users_id ASC);
+
+CREATE INDEX IF NOT EXISTS idx_savings_goals_users_id
+  ON savings_goals (users_id ASC);
+
+CREATE INDEX IF NOT EXISTS idx_goal_contributions_users_id
+  ON goal_contributions (users_id ASC);
+
+-- ---------------------------------------------------------------------
+-- STATISTICHE ANONIME SULLE CANCELLAZIONI  [NUOVO]
+-- Quando un utente cancella l'account resta una riga anonima, senza
+-- id, email, nome, date esatte o movimenti: serve solo a capire
+-- perché e dopo quanto tempo le persone lasciano l'app.
+-- La riga la scrive il database stesso (trigger), quindi non si
+-- può dimenticare e i conteggi sono letti prima della cascata.
+-- ---------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS account_deletions
+(
+  id                 int  NOT NULL GENERATED ALWAYS AS IDENTITY,
+  deleted_month      date NOT NULL,
+  registered_month   date NOT NULL,
+  months_active      int  NOT NULL,
+  age_range          text NOT NULL,
+  transactions_count int  NOT NULL,
+  had_recurring      bool NOT NULL,
+  had_goals          bool NOT NULL,
+  reason             text,
+  PRIMARY KEY (id)
+);
+
+COMMENT ON TABLE account_deletions IS 'una riga anonima per ogni account cancellato (solo subscriber); nessun collegamento a users';
+
+COMMENT ON COLUMN account_deletions.deleted_month IS 'primo giorno del mese di cancellazione (niente data esatta)';
+
+COMMENT ON COLUMN account_deletions.registered_month IS 'primo giorno del mese di registrazione';
+
+COMMENT ON COLUMN account_deletions.age_range IS 'fascia d''età al momento della cancellazione, non la data di nascita';
+
+COMMENT ON COLUMN account_deletions.reason IS 'motivo scelto da un elenco fisso (facoltativo); niente testo libero, che potrebbe contenere dati personali';
+
+ALTER TABLE account_deletions DROP CONSTRAINT IF EXISTS ck_account_deletions_months;
+ALTER TABLE account_deletions ADD CONSTRAINT ck_account_deletions_months
+  CHECK (deleted_month = date_trunc('month', deleted_month)::date
+         AND registered_month = date_trunc('month', registered_month)::date
+         AND registered_month <= deleted_month
+         AND months_active >= 0);
+
+ALTER TABLE account_deletions DROP CONSTRAINT IF EXISTS ck_account_deletions_age_range;
+ALTER TABLE account_deletions ADD CONSTRAINT ck_account_deletions_age_range
+  CHECK (age_range IN ('14-17', '18-24', '25-34', '35-44', '45-54', '55+'));
+
+ALTER TABLE account_deletions DROP CONSTRAINT IF EXISTS ck_account_deletions_transactions_count;
+ALTER TABLE account_deletions ADD CONSTRAINT ck_account_deletions_transactions_count
+  CHECK (transactions_count >= 0);
+
+ALTER TABLE account_deletions DROP CONSTRAINT IF EXISTS ck_account_deletions_reason;
+ALTER TABLE account_deletions ADD CONSTRAINT ck_account_deletions_reason
+  CHECK (reason IS NULL OR reason IN ('too_complicated', 'missing_features', 'other_app',
+                                      'privacy', 'not_needed', 'other'));
+
+CREATE INDEX IF NOT EXISTS idx_account_deletions_deleted_month
+  ON account_deletions (deleted_month ASC);
+
+-- Il motivo lo passa il backend, nella stessa transazione della cancellazione:
+--   SET LOCAL app.deletion_reason = 'privacy';
+--   DELETE FROM users WHERE id = :user_id;
+-- Se non lo imposta, reason resta NULL.
+CREATE OR REPLACE FUNCTION fn_users_log_deletion()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = gestione_finanze, pg_temp
+AS $$
+DECLARE
+  v_age          int;
+  v_registered   date;
+  v_deleted      date;
+BEGIN
+  IF OLD.role <> 'subscriber' THEN
+    RETURN OLD;                       -- gli admin non vengono contati
+  END IF;
+
+  v_age        := date_part('year', age(current_date, OLD.date_of_birth));
+  v_registered := date_trunc('month', OLD.created_at AT TIME ZONE 'Europe/Rome')::date;
+  v_deleted    := date_trunc('month', now() AT TIME ZONE 'Europe/Rome')::date;
+
+  INSERT INTO account_deletions
+    (deleted_month, registered_month, months_active, age_range,
+     transactions_count, had_recurring, had_goals, reason)
+  VALUES (
+    v_deleted,
+    v_registered,
+    (date_part('year', v_deleted) - date_part('year', v_registered)) * 12
+      + (date_part('month', v_deleted) - date_part('month', v_registered)),
+    CASE
+      WHEN v_age < 18 THEN '14-17'
+      WHEN v_age < 25 THEN '18-24'
+      WHEN v_age < 35 THEN '25-34'
+      WHEN v_age < 45 THEN '35-44'
+      WHEN v_age < 55 THEN '45-54'
+      ELSE '55+'
+    END,
+    (SELECT count(*) FROM transactions WHERE users_id = OLD.id),
+    EXISTS (SELECT 1 FROM recurring_transactions WHERE users_id = OLD.id),
+    EXISTS (SELECT 1 FROM savings_goals WHERE users_id = OLD.id),
+    NULLIF(current_setting('app.deletion_reason', true), '')
+  );
+
+  RETURN OLD;
+END;
+$$;
+
+-- BEFORE DELETE: parte prima della cascata, quando i movimenti ci sono ancora
+CREATE OR REPLACE TRIGGER trg_users_log_deletion
+  BEFORE DELETE ON users
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_users_log_deletion();
