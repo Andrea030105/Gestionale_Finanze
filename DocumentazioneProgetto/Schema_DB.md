@@ -1,7 +1,7 @@
 # Schema del database
 Vedi anche [[Il_Database]], [[1_Requisiti_funzionali]], [[2_Specifiche_tecniche]].
 
-Schema di riferimento: `gestione_finanze_corretto.sql` (**PostgreSQL 15 o superiore**, schema `Gestione_Finanze`). Qui è riportato tabella per tabella; il perché delle scelte è in [[Il_Database]].
+Schema di riferimento: `gestione_finanze.sql` (**PostgreSQL 15 o superiore**, schema `gestione_finanze`: nello script è scritto `Gestione_Finanze` senza virgolette, quindi Postgres lo salva in minuscolo). Le tabelle non sono in `public`: il backend deve impostare `search_path=gestione_finanze`. Qui è riportato tabella per tabella; il perché delle scelte è in [[Il_Database]].
 
 ## Indice delle tabelle
 - [users](#users)
@@ -152,7 +152,7 @@ Una riga anonima per ogni account `subscriber` cancellato, scritta dal trigger `
 
 **Indici:** `idx_account_deletions_deleted_month`.
 **CHECK:** `ck_account_deletions_months`, `ck_account_deletions_age_range`, `ck_account_deletions_transactions_count`, `ck_account_deletions_reason`.
-**Funzione e trigger:** `fn_users_log_deletion()`, `trg_users_log_deletion`. Il motivo arriva dal backend con `SET LOCAL app.deletion_reason = '...'` nella stessa transazione del `DELETE`.
+**Funzione e trigger:** `fn_users_log_deletion()`, `trg_users_log_deletion`. Il motivo arriva dal backend con `SELECT set_config('app.deletion_reason', :reason, true)` nella stessa transazione del `DELETE` (`SET LOCAL` non accetta parametri).
 
 ---
 
@@ -198,4 +198,4 @@ erDiagram
 
 ## Note sul file .erd
 - Nell'ERD Editor il dialetto va impostato su **PostgreSQL**: l'export in MySQL produce tipi (`timestamptz`, `text` con UNIQUE) e chiavi (`SET NULL` composto) che MySQL non accetta.
-- L'editor non sa rappresentare gli **indici su espressioni** (`lower(name)`), gli **indici parziali** (`WHERE is_default`), `SET NULL (colonna)`, i **CHECK** e i **trigger**: nel file `.erd` compaiono in forma semplificata o in un memo. Lo script di riferimento resta `gestione_finanze_corretto.sql`.
+- L'editor non sa rappresentare gli **indici su espressioni** (`lower(name)`), gli **indici parziali** (`WHERE is_default`), `SET NULL (colonna)`, i **CHECK** e i **trigger**: nel file `.erd` compaiono in forma semplificata o in un memo. Lo script di riferimento resta `gestione_finanze.sql`.

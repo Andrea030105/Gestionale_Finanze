@@ -1,1 +1,34 @@
+# Ambiente virtuale
+.venv/
+venv/
+
+# Segreti (.env.example invece va su Git)
 .env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Test e controlli
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Editor e sistema
+.vscode/
+.idea/
+.DS_Store
+
+# Dati locali
+*.log
+*.sqlite3
+*.csv
+!**/templates/*.csv
+!tests/fixtures/*.csv

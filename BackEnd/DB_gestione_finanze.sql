@@ -1,9 +1,22 @@
 -- =====================================================================
 -- Gestione_Finanze – schema corretto
--- Richiede PostgreSQL 15 o superiore.
+-- Richiede PostgreSQL 15 o superiore (ON DELETE SET NULL (colonne)).
 --
--- Lo script si può lanciare su un database vuoto o su uno creato con la
--- versione precedente: la sezione "AGGIORNAMENTO" aggiunge le colonne nuove.
+-- Legenda dei commenti, per confrontarlo con il file originale:
+--   [ERRORE]  correzione di un errore dello schema originale
+--   [CHECK]   vincolo CHECK aggiunto
+--   [NUOVO]   colonna, indice o chiave aggiunti
+--   [MODIFICA] altro cambiamento
+--   [REVISIONE] modifica fatta dopo la revisione del 28/11
+--
+-- Per l'MVP il database si crea SEMPRE da zero con questo script:
+--   DROP SCHEMA IF EXISTS gestione_finanze CASCADE;   -- solo per ripartire da zero
+--   ALTER DATABASE nome_db SET timezone = 'Europe/Rome';  -- current_date in ora italiana
+--   psql -d nome_db -f gestione_finanze.sql
+-- Le tabelle sono nello schema gestione_finanze (minuscolo), non in public:
+-- il backend deve impostare search_path=gestione_finanze nella connessione.
+-- (La sezione "AGGIORNAMENTO" serve solo a chi ha un database della versione
+-- precedente; su un database vuoto non cambia nulla.)
 -- =====================================================================
 
 CREATE SCHEMA IF NOT EXISTS Gestione_Finanze;
@@ -538,10 +551,12 @@ ALTER TABLE account_deletions ADD CONSTRAINT ck_account_deletions_reason
 CREATE INDEX IF NOT EXISTS idx_account_deletions_deleted_month
   ON account_deletions (deleted_month ASC);
 
--- Il motivo lo passa il backend, nella stessa transazione della cancellazione:
---   SET LOCAL app.deletion_reason = 'privacy';
+-- Il motivo lo passa il backend, nella stessa transazione della cancellazione.
+-- SET LOCAL non accetta parametri, quindi si usa set_config (true = vale solo
+-- fino alla fine della transazione, come SET LOCAL):
+--   SELECT set_config('app.deletion_reason', :reason, true);
 --   DELETE FROM users WHERE id = :user_id;
--- Se non lo imposta, reason resta NULL.
+-- Se non lo imposta (o passa ''), reason resta NULL.
 CREATE OR REPLACE FUNCTION fn_users_log_deletion()
 RETURNS trigger
 LANGUAGE plpgsql

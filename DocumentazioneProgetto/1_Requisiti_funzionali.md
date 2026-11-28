@@ -14,7 +14,7 @@ Chi gestisce i propri soldi tra app della banca, fogli Excel e appunti non ha un
 
 ## ALTRI UTENTI
 - **Visitatore (non registrato):** vede la home, la pagina di esempio con dati fittizi e l'informativa privacy; può registrarsi o fare login. Non è un ruolo salvato nel database.
-- **Amministratore:** gestisce gli utenti e vede statistiche aggregate di utilizzo (numero utenti, registrazioni, account attivi e sospesi, cancellazioni con motivo e durata d'uso). **Non** vede i movimenti finanziari degli utenti.
+- **Amministratore:** vede statistiche aggregate di utilizzo (numero utenti, registrazioni, account attivi e sospesi, cancellazioni con motivo e durata d'uso). **Non** vede i movimenti finanziari degli utenti. La pagina admin si fa **solo se avanza tempo** prima del demo day (vedi "Se avanza tempo").
 
 ## FUNZIONALITÀ
 
@@ -32,6 +32,11 @@ Chi gestisce i propri soldi tra app della banca, fogli Excel e appunti non ha un
 - **Dashboard con 3 grafici:** entrate vs uscite per mese, spese per categoria, andamento del saldo nel tempo.
 - **Pagine pubbliche minime:** Home (come funziona), Esempio con dati fittizi, Informativa privacy.
 - **Cancellazione dell'account** da parte dell'utente: tutti i suoi dati vengono eliminati. Può indicare un motivo da un elenco fisso (facoltativo). Resta solo una **riga anonima** per le statistiche (mese di registrazione e di cancellazione, fascia d'età, numero di movimenti, motivo), senza nulla che lo identifichi.
+
+### Se avanza tempo (prima del demo day)
+Fanno parte del progetto, ma si fanno solo se il resto dell'MVP è pronto e provato. Altrimenti passano a dopo l'MVP.
+- **Pagina admin con le statistiche aggregate** (utenti, registrazioni, cancellazioni per motivo e mesi d'uso). Il database raccoglie già i dati anonimi delle cancellazioni anche senza la pagina.
+- **Importi con il punto delle migliaia nel CSV** (`-1.234,56` oltre a `-1234,56`).
 
 ### Utili (dopo l'MVP)
 - **Recupero della password** ("password dimenticata") e **verifica dell'email** alla registrazione. Richiedono un servizio di invio email (es. Brevo). Senza il recupero, chi perde la password non può nemmeno cancellare l'account.
@@ -74,10 +79,11 @@ Si fa invece **a regole fisse**, tutto nel nostro backend, in due passaggi.
 
 **Il template**
 - L'utente scarica il **template CSV** dall'app. Colonne: `data`, `nome`, `descrizione`, `importo`, `categoria`.
-- Formato fisso: separatore `;`, importi con la virgola decimale e il segno (`-12,50` = uscita), date `gg/mm/aaaa`, codifica UTF-8.
+- Formato fisso: separatore `;`, date `gg/mm/aaaa`, codifica UTF-8 (va bene anche il file salvato da Excel, che aggiunge all'inizio un carattere invisibile).
+- **Importi:** virgola decimale, segno meno per le uscite (`-12,50` = uscita), **al massimo 2 decimali** e **senza il punto delle migliaia** (`1234,56`, non `1.234,56`). Il template lo dice nella riga di esempio. Accettare anche il punto delle migliaia si fa solo se avanza tempo.
 
 **Passaggio 1: anteprima**
-1. L'utente carica il file. Il backend lo legge (`csv` o `pandas`) e **valida ogni riga con Pydantic** (data valida, importo diverso da zero, nome non vuoto). Il tipo (entrata/uscita) si deduce dal segno dell'importo.
+1. L'utente carica il file. Il backend lo legge (`csv` o `pandas`) e **valida ogni riga con Pydantic** (data valida nel formato `gg/mm/aaaa`, importo diverso da zero e con al massimo 2 decimali, nome non vuoto). Il tipo (entrata/uscita) si deduce dal segno dell'importo.
 2. Il backend restituisce l'anteprima e **scarta subito il file**: non lo salva da nessuna parte.
 3. In anteprima l'utente vede le righe valide, quelle con un errore (con il motivo) e quelle segnate come **possibile duplicato**. Può correggere la categoria delle righe.
 4. Una categoria che l'utente non ha viene segnalata; se non la corregge, il movimento va nella categoria predefinita.
@@ -86,6 +92,7 @@ Si fa invece **a regole fisse**, tutto nel nostro backend, in due passaggi.
 1. Il client rimanda al backend, in JSON, **le righe scelte e già corrette**. Il server non tiene nulla tra i due passaggi.
 2. Il backend non si fida del client: **rivalida le righe con lo stesso modello Pydantic** e **rifà il controllo dei duplicati** (nel frattempo l'utente potrebbe aver inserito movimenti a mano).
 3. L'inserimento è **tutto o niente**, dentro una sola transazione di database.
+4. Dopo il primo clic il pulsante "Conferma" si disattiva, così un doppio clic non importa le righe due volte.
 
 **Duplicati**
 - Un movimento è un **possibile duplicato** se ha stessi **data, importo e nome** di un movimento già presente nel conto, oppure di un'altra riga dello stesso file.
@@ -106,16 +113,17 @@ Si fa invece **a regole fisse**, tutto nel nostro backend, in due passaggi.
    - Finita quando: sono presenti entrate vs uscite per mese, spese per categoria e saldo nel tempo, tutti sullo stesso periodo selezionato; i numeri dei grafici coincidono con quelli dell'elenco movimenti; un utente senza dati vede un messaggio che lo invita a inserire il primo movimento, non grafici vuoti.
 
 5. Come visitatore voglio registrarmi e accedere con email e password per avere i miei dati privati.
-   - Finita quando: l'email è unica; la password non è mai salvata in chiaro; accetto l'informativa privacy; le pagine del backoffice non sono raggiungibili senza login; dopo il logout il tasto "indietro" non mostra più i miei dati; se il mio account viene cancellato, il login rimasto nel browser smette subito di funzionare.
+   - Finita quando: l'email è unica; la password non è mai salvata in chiaro; accetto l'informativa privacy; registrazione e login funzionano anche se scrivo l'email con le maiuscole; le pagine del backoffice non sono raggiungibili senza login; dopo il logout l'app mi riporta al login e non mostra più i miei dati; se il mio account viene cancellato, il login rimasto nel browser smette subito di funzionare.
 
 6. Come utente voglio importare i movimenti da un file CSV per non inserirli a mano uno a uno.
-   - Finita quando: posso scaricare il template; vedo un'anteprima con righe valide, righe con errore (con il motivo) e possibili duplicati (stessi data, importo e nome, anche dentro lo stesso file) deselezionati; posso correggere la categoria; confermando, le righe scelte vengono rivalidate e entrano tutte insieme o non entra nessuna; il file non resta salvato sul server; i movimenti importati compaiono nell'elenco e nel grafico del saldo.
+   - Finita quando: posso scaricare il template; un file salvato da Excel viene letto correttamente; vedo un'anteprima con righe valide, righe con errore (con il motivo) e possibili duplicati (stessi data, importo e nome, anche dentro lo stesso file) deselezionati; posso correggere la categoria; confermando, le righe scelte vengono rivalidate e entrano tutte insieme o non entra nessuna; il file non resta salvato sul server; i movimenti importati compaiono nell'elenco e nel grafico del saldo.
 
 7. Come utente voglio cancellare il mio account e tutti i miei dati.
-   - Finita quando: dopo la conferma (con password) i miei dati non esistono più nel database; non posso più fare login; posso indicare un motivo, ma non sono obbligato; nelle statistiche dell'admin resta solo un conteggio anonimo.
+   - Finita quando: dopo la conferma (con password) i miei dati non esistono più nel database; non posso più fare login; posso indicare un motivo, ma non sono obbligato; nel database resta solo una riga anonima per le statistiche.
 
 ## FUORI DALL'MVP
 - **Gruppi familiari, spese condivise, PDF, notifiche e budget:** sono funzioni "di crescita" che presuppongono che il nucleo (conto, movimenti, grafici) funzioni e venga usato; ognuna è un mini-progetto a sé (multi-utente sullo stesso dato, calcolo delle quote, generazione documenti, scheduler).
+- **Pagina admin e punto delle migliaia nel CSV:** se non c'è tempo prima del demo day si spostano qui (vedi "Se avanza tempo").
 - **Recupero password e verifica email:** per il demo day non servono, ma vanno fatti prima di aprire l'app al pubblico. Richiedono l'invio di email, quindi un servizio in più nello stack.
 - **Più conti, trasferimenti e obiettivi di risparmio:** vanno insieme e richiedono che il singolo conto sia solido. Il database è predisposto, ma il passaggio non è solo "togliere un vincolo": servono un nuovo tipo di movimento (trasferimento) e l'archiviazione dei conti al posto della cancellazione.
 - **Ricorrenti e previsioni:** le previsioni richiedono le spese ricorrenti già solide, quindi si fanno subito dopo l'MVP, non insieme.

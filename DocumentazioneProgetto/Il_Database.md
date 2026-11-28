@@ -241,7 +241,9 @@ FROM mesi m JOIN partenza p USING (id)
 ORDER BY m.mese;
 
 -- entrate vs uscite per mese
-SELECT date_trunc('month', date) AS mese,
+-- ::date perché date_trunc restituisce un timestamp con fuso orario,
+-- che in JavaScript può diventare l'ultimo giorno del mese prima
+SELECT date_trunc('month', date)::date AS mese,
        SUM(amount) FILTER (WHERE type = 'inflows')  AS entrate,
        -SUM(amount) FILTER (WHERE type = 'outflows') AS uscite
 FROM transactions
@@ -258,6 +260,16 @@ GROUP BY c.name ORDER BY totale DESC;
 Esempio provato sullo schema: saldo iniziale 1.000 € al 1° dicembre, movimenti importati di settembre (−100), ottobre (+500), novembre (−200) e uno di dicembre (−50). Saldo attuale: 950 €. Saldo a fine mese: settembre 700, ottobre 1.200, novembre 1.000, dicembre 950.
 
 Il segno negativo delle uscite rende il saldo una semplice somma. L'indice `(users_id, date)` rende veloci le query per periodo.
+
+**Saldo nel tempo su un periodo (es. solo ottobre–dicembre).** La query sopra fa una somma progressiva dall'inizio di tutti i movimenti. Se metti il filtro del periodo dentro il CTE `mesi`, la somma riparte da zero e i saldi vengono sbagliati. Calcola tutta la serie e **filtra il periodo sul risultato finale**:
+```sql
+SELECT * FROM ( ...query del saldo a fine mese... ) s
+WHERE s.mese BETWEEN date_trunc('month', CAST(:date_from AS date))::date
+                 AND CAST(:date_to AS date);
+```
+(`CAST(... AS date)` invece di `:date_from::date`: con SQLAlchemy i `::` subito dopo un parametro creano confusione.)
+
+Per entrate/uscite e spese per categoria invece il filtro del periodo va direttamente nel `WHERE`: lì non c'è nessuna somma progressiva.
 
 ### 5.5 Ricorrenze (dopo l'MVP)
 - L'utente crea una regola in `recurring_transactions`.
@@ -285,9 +297,14 @@ Il segno negativo delle uscite rende il saldo una semplice somma. L'indice `(use
 Il backend, dopo aver chiesto la password e (facoltativo) il motivo, esegue in una sola transazione:
 ```sql
 BEGIN;
-SET LOCAL app.deletion_reason = 'privacy';   -- facoltativo; solo valori dell'elenco
+SELECT set_config('app.deletion_reason', :reason, true);   -- facoltativo; solo valori dell'elenco
 DELETE FROM users WHERE id = :user_id;
 COMMIT;
+```
+`SET LOCAL app.deletion_reason = :reason` sembrerebbe più semplice, ma `SET` non accetta parametri e con SQLAlchemy dà errore. `set_config(..., true)` fa la stessa cosa (vale fino alla fine della transazione) e accetta parametri. Con SQLAlchemy:
+```python
+db.execute(text("SELECT set_config('app.deletion_reason', :r, true)"), {"r": reason or ""})
+db.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
 ```
 1. **Prima** della cancellazione parte il trigger `trg_users_log_deletion` (`BEFORE DELETE`): conta i movimenti, guarda se c'erano ricorrenze e obiettivi, calcola fascia d'età e mesi di utilizzo e scrive la riga anonima in `account_deletions`. Deve partire prima, perché dopo la cascata i movimenti non ci sono più.
 2. Poi `DELETE FROM users` cancella a cascata conto, categorie, movimenti, ricorrenze, obiettivi e contributi. Una sola istruzione, nessun dato orfano: è la base del diritto alla cancellazione (GDPR).
@@ -296,7 +313,7 @@ Subito dopo, il token rimasto nel browser smette di funzionare (sezione 5.2).
 
 Se il motivo passato non è nell'elenco, il CHECK su `account_deletions` fallisce e **l'intera cancellazione viene annullata**: niente dati sbagliati nelle statistiche. Per questo il backend valida il motivo con un `Enum` Pydantic prima di inviarlo.
 
-Statistiche per l'admin, sempre aggregate:
+Statistiche per l'admin (la pagina admin si fa solo se avanza tempo prima del demo day; la tabella si riempie comunque), sempre aggregate:
 ```sql
 -- perché se ne vanno e dopo quanto
 SELECT reason, count(*) AS account, round(avg(months_active), 1) AS mesi_medi
@@ -343,6 +360,8 @@ LIMIT 1;
 3. Una categoria sconosciuta e non corretta diventa la categoria con `is_default = true`.
 4. Inserisce tutto in **una sola transazione** di database (tutto o niente). Se anche una sola riga viola un vincolo, la transazione viene annullata (`ROLLBACK`) e nulla entra.
 
+**Doppio clic su "Conferma".** Due richieste di conferma in parallelo non si vedono a vicenda: entrambe controllano i duplicati prima che l'altra abbia inserito, e le righe entrano due volte. Il database non lo impedisce, perché due movimenti uguali possono essere veri. Per la demo basta che il frontend disattivi il pulsante dopo il primo clic; dopo la demo si può bloccare la riga del conto durante l'import (`SELECT ... FROM current_accounts WHERE id = :id FOR UPDATE`), così la seconda conferma aspetta la prima e trova i duplicati.
+
 ---
 
 ## 6. Transazioni di database (ACID)
@@ -361,7 +380,17 @@ Una **transazione di database** raggruppa più operazioni in un blocco atomico: 
 ---
 
 ## 8. Come lavorare con lo schema
-- Lo script `gestione_finanze_corretto.sql` è **rieseguibile** (`IF NOT EXISTS`, `DROP CONSTRAINT IF EXISTS` prima di ogni `ADD`): puoi lanciarlo più volte senza errori, sia su un database vuoto sia su uno creato con la versione precedente (la sezione "AGGIORNAMENTO" aggiunge le colonne nuove).
-- Per le modifiche future usa **Alembic** (migrazioni versionate), non modifiche a mano.
-- Testa i vincoli: scrivi con pytest dei test che provano a inserire dati sbagliati (movimento con categoria di un altro utente, importo col segno sbagliato, ricorrenza duplicata, seconda categoria predefinita, conto con movimenti cancellato, motivo di cancellazione non valido) e che dopo la cancellazione di un account esista la riga in `account_deletions` e verificano che il database li rifiuti.
+- **Per l'MVP il database si crea sempre da zero** con lo script `gestione_finanze.sql`:
+  ```sql
+  DROP SCHEMA IF EXISTS gestione_finanze CASCADE;       -- solo per ripartire da zero
+  ALTER DATABASE nome_db SET timezone = 'Europe/Rome';  -- una volta per database
+  ```
+  poi `psql -d nome_db -f gestione_finanze.sql`. Lo script usa `CREATE TABLE IF NOT EXISTS`, quindi rilanciato su un database esistente non lo svuota: per ripartire serve il `DROP SCHEMA`.
+- **Fuso orario:** `current_date` (default di `opening_date` e controllo dei 14 anni) usa il fuso della sessione. Senza `ALTER DATABASE ... SET timezone`, tra mezzanotte e l'una (o le due d'estate) il database penserebbe di essere ancora al giorno prima.
+- **Schema `gestione_finanze`:** le tabelle non sono in `public`. Il backend lo deve sapere, altrimenti non le trova:
+  ```python
+  engine = create_engine(DATABASE_URL, connect_args={"options": "-csearch_path=gestione_finanze"})
+  ```
+- **Dopo l'MVP** le modifiche si fanno con **Alembic** (migrazioni versionate), non ricreando il database.
+- **Testa i vincoli** con pytest: inserimenti sbagliati che il database deve rifiutare (movimento con la categoria di un altro utente, importo col segno sbagliato, ricorrenza duplicata, seconda categoria predefinita, conto con movimenti cancellato, motivo di cancellazione non valido); e, dopo la cancellazione di un account, l'esistenza della riga in `account_deletions`.
 - Per vedere come Postgres usa gli indici: `EXPLAIN ANALYZE <query>`.
