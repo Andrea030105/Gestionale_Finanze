@@ -46,3 +46,9 @@ def client():
     app.dependency_overrides[get_db] = get_db_test
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def db():
+    ricrea_db()
+    yield from get_db_test()
