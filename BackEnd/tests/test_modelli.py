@@ -1,16 +1,14 @@
-# import: cosa ti serve? (il modello, il tipo per la data di nascita, Session)
 from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
-from app.modelli import CategoryDB, CurrentAccountDB, UserDB
+from app.modelli import CategoryDB, CurrentAccountDB, TransactionDB, UserDB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 
-def test_inserisce_e_rilegge_utente(db, user):
-
+def test_insert_and_read_user(db, user):
     id = user.id
     with Session(db.get_bind()) as new_db:
         res = new_db.get(UserDB, id)
@@ -21,9 +19,8 @@ def test_inserisce_e_rilegge_utente(db, user):
         assert res.email == "andrea@esmpio.com"
 
 
-def test_inserisce_e_rilegge_conto(db, user):
-
-    oggi_italia = datetime.now(ZoneInfo("Europe/Rome")).date()
+def test_insert_and_read_account(db, user):
+    today_rome = datetime.now(ZoneInfo("Europe/Rome")).date()
 
     account = CurrentAccountDB(users_id=user.id, name="Conto Test")
     db.add(account)
@@ -34,12 +31,12 @@ def test_inserisce_e_rilegge_conto(db, user):
         assert res.account_type == "checking"
         assert isinstance(res.opening_balance, Decimal)
         assert res.opening_balance == 0
-        assert res.opening_date == oggi_italia
+        assert res.opening_date == today_rome
         assert res.iban is None
         assert res.bic is None
 
 
-def test_inserisce_e_rilegge_categoria(db, user):
+def test_insert_and_read_category(db, user):
     category = CategoryDB(users_id=user.id, name="Home")
     db.add(category)
     db.commit()
@@ -51,7 +48,7 @@ def test_inserisce_e_rilegge_categoria(db, user):
         assert res.is_default is False
 
 
-def test_categoria_stesso_nome_rifiutata(db, user):
+def test_category_same_name_rejected(db, user):
     category = CategoryDB(users_id=user.id, name="Home")
     db.add(category)
     db.commit()
@@ -60,3 +57,39 @@ def test_categoria_stesso_nome_rifiutata(db, user):
     with pytest.raises(IntegrityError) as error:
         db.commit()
     assert error.value.orig.diag.constraint_name == "uq_categories_users_id_name"
+
+
+def test_insert_and_read_transaction(db, user, account, category):
+    transaction = TransactionDB(
+        users_id=user.id,
+        current_accounts_id=account.id,
+        categories_id=category.id,
+        amount=Decimal("-12.50"),
+        type="outflows",
+        name="gelato",
+        date=date(2026, 10, 1),
+    )
+    db.add(transaction)
+    db.commit()
+    id = transaction.id
+    with Session(db.get_bind()) as new_db:
+        res = new_db.get(TransactionDB, id)
+        assert isinstance(res.amount, Decimal)
+        assert res.amount == Decimal("-12.50")
+        assert res.date == date(2026, 10, 1)
+
+
+def test_transaction_zero_amount_rejected(db, user, account, category):
+    transaction = TransactionDB(
+        users_id=user.id,
+        current_accounts_id=account.id,
+        categories_id=category.id,
+        amount=Decimal("0"),
+        type="outflows",
+        name="gelato",
+        date=date(2026, 10, 1),
+    )
+    db.add(transaction)
+    with pytest.raises(IntegrityError) as error:
+        db.commit()
+    assert error.value.orig.diag.constraint_name == "ck_transactions_type_amount"

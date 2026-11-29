@@ -1,11 +1,11 @@
 import os
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 import pytest
 from app.database import get_db
 from app.main import app
-from app.modelli import UserDB
+from app.modelli import CategoryDB, CurrentAccountDB, UserDB
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -29,7 +29,7 @@ def get_db_test():
         yield db
 
 
-def ricrea_db():
+def recreate_db():
     script_sql_db = PATH_SQL_DB.read_text(encoding="UTF-8")
 
     connection = engine_test.raw_connection()
@@ -44,7 +44,7 @@ def ricrea_db():
 
 @pytest.fixture()
 def client():
-    ricrea_db()
+    recreate_db()
     app.dependency_overrides[get_db] = get_db_test
     yield TestClient(app)
     app.dependency_overrides.clear()
@@ -52,7 +52,7 @@ def client():
 
 @pytest.fixture()
 def db():
-    ricrea_db()
+    recreate_db()
     yield from get_db_test()
 
 
@@ -61,14 +61,26 @@ def user(db):
     user = UserDB(
         name="Andrea",
         surname="Gialli",
-        date_of_birth=date(
-            2005,
-            1,
-            3,
-        ),
+        date_of_birth=date(2005, 1, 3),
         email="andrea@esmpio.com",
         password_hash="$jfafakjfdalkfjaj",
     )
     db.add(user)
     db.commit()
     return user
+
+
+@pytest.fixture()
+def account(db, user):
+    account = CurrentAccountDB(users_id=user.id, name="Conto di prova")
+    db.add(account)
+    db.commit()
+    return account
+
+
+@pytest.fixture()
+def category(db, user):
+    category = CategoryDB(users_id=user.id, name="Spesa")
+    db.add(category)
+    db.commit()
+    return category

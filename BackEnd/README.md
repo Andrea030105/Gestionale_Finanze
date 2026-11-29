@@ -1,17 +1,17 @@
-# Gestione Finanze – Backend
+# Personal Finance Manager – Backend
 
-API in FastAPI + PostgreSQL per la webapp di gestione delle finanze personali.
+FastAPI + PostgreSQL API for the personal finance web app.
 
-## Requisiti
+## Requirements
 
-- Python 3.12 o superiore
-- Docker con Docker Compose (l'utente deve essere nel gruppo `docker`)
+- Python 3.12 or later
+- Docker with Docker Compose (your user must be in the `docker` group)
 
-## Avvio in cinque passi
+## Getting started in five steps
 
-Tutti i comandi si lanciano dalla cartella `BackEnd/`.
+Run every command from the `BackEnd/` folder.
 
-### 1. Ambiente virtuale e dipendenze
+### 1. Virtual environment and dependencies
 
 ```bash
 python -m venv .venv
@@ -19,47 +19,47 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Variabili d'ambiente
+### 2. Environment variables
 
 ```bash
 cp .env.example .env
 ```
 
-Apri `.env` e sostituisci `cambiami` con una password vera, in tutte e tre le righe.
+Open `.env` and replace `changeme` with a real password on all three lines.
 
-### 3. Database con Docker
+### 3. Database with Docker
 
 ```bash
 docker compose up -d
 docker compose ps
 ```
 
-Al primo avvio vengono creati due database: `gestione_finanze` (app) e `gestione_finanze_test` (test).
+On first startup two databases are created: `gestione_finanze` (app) and `gestione_finanze_test` (tests).
 
-### 4. Schema del database
+### 4. Database schema
 
 ```bash
 docker compose exec -T db psql -U finanze -d gestione_finanze < DB_gestione_finanze.sql
 ```
 
-Il database dei test non va caricato a mano: lo ricreano i test a ogni esecuzione.
+The test database does not need to be loaded by hand: the tests recreate it on every run.
 
-### 5. Server e test
+### 5. Server and tests
 
 ```bash
 fastapi dev app/main.py
 ```
 
 - API: http://127.0.0.1:8000/salute
-- Documentazione: http://127.0.0.1:8000/docs
+- Docs: http://127.0.0.1:8000/docs
 
 ```bash
 pytest
 ```
 
-## Ricreare il database da zero
+## Recreating the database from scratch
 
-Se `DB_gestione_finanze.sql` cambia:
+If `DB_gestione_finanze.sql` changes:
 
 ```bash
 docker compose exec db psql -U finanze -d gestione_finanze -c "DROP SCHEMA IF EXISTS gestione_finanze CASCADE;"
