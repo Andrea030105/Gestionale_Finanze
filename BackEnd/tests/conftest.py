@@ -1,9 +1,11 @@
 import os
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 from app.database import get_db
 from app.main import app
+from app.modelli import UserDB
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -52,3 +54,21 @@ def client():
 def db():
     ricrea_db()
     yield from get_db_test()
+
+
+@pytest.fixture()
+def user(db):
+    user = UserDB(
+        name="Andrea",
+        surname="Gialli",
+        date_of_birth=date(
+            2005,
+            1,
+            3,
+        ),
+        email="andrea@esmpio.com",
+        password_hash="$jfafakjfdalkfjaj",
+    )
+    db.add(user)
+    db.commit()
+    return user

@@ -36,3 +36,14 @@ class CurrentAccountDB(Base):
     opening_date: Mapped[date] = mapped_column(server_default=func.current_date())
     iban: Mapped[str | None] = mapped_column(String(34))
     bic: Mapped[str | None] = mapped_column(String(11))
+
+
+class CategoryDB(Base):
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    users_id: Mapped[int]
+    name: Mapped[str] = mapped_column(Text)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    badge_color: Mapped[str] = mapped_column(Text, server_default="blue")
+    is_default: Mapped[bool] = mapped_column(server_default="false")

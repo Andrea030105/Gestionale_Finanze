@@ -3,25 +3,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from app.modelli import CurrentAccountDB, UserDB
+import pytest
+from app.modelli import CategoryDB, CurrentAccountDB, UserDB
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 
-def test_inserisce_e_rilegge_utente(db):
+def test_inserisce_e_rilegge_utente(db, user):
 
-    user = UserDB(
-        name="Andrea",
-        surname="Gialli",
-        date_of_birth=date(
-            2005,
-            1,
-            3,
-        ),
-        email="andrea@esmpio.com",
-        password_hash="$jfafakjfdalkfjaj",
-    )
-    db.add(user)
-    db.commit()
     id = user.id
     with Session(db.get_bind()) as new_db:
         res = new_db.get(UserDB, id)
@@ -32,23 +21,10 @@ def test_inserisce_e_rilegge_utente(db):
         assert res.email == "andrea@esmpio.com"
 
 
-def test_inserisce_e_rilegge_conto(db):
+def test_inserisce_e_rilegge_conto(db, user):
 
     oggi_italia = datetime.now(ZoneInfo("Europe/Rome")).date()
 
-    user = UserDB(
-        name="Andrea",
-        surname="Gialli",
-        date_of_birth=date(
-            2005,
-            1,
-            3,
-        ),
-        email="andrea@esmpio.com",
-        password_hash="$jfafakjfdalkfjaj",
-    )
-    db.add(user)
-    db.commit()
     account = CurrentAccountDB(users_id=user.id, name="Conto Test")
     db.add(account)
     db.commit()
@@ -61,3 +37,26 @@ def test_inserisce_e_rilegge_conto(db):
         assert res.opening_date == oggi_italia
         assert res.iban is None
         assert res.bic is None
+
+
+def test_inserisce_e_rilegge_categoria(db, user):
+    category = CategoryDB(users_id=user.id, name="Home")
+    db.add(category)
+    db.commit()
+    id = category.id
+    with Session(db.get_bind()) as new_db:
+        res = new_db.get(CategoryDB, id)
+        assert res.archived_at is None
+        assert res.badge_color == "blue"
+        assert res.is_default is False
+
+
+def test_categoria_stesso_nome_rifiutata(db, user):
+    category = CategoryDB(users_id=user.id, name="Home")
+    db.add(category)
+    db.commit()
+    category_lower_name = CategoryDB(users_id=user.id, name="home")
+    db.add(category_lower_name)
+    with pytest.raises(IntegrityError) as error:
+        db.commit()
+    assert error.value.orig.diag.constraint_name == "uq_categories_users_id_name"
