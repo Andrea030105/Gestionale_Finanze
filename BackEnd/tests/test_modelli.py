@@ -3,7 +3,14 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
-from app.modelli import CategoryDB, CurrentAccountDB, TransactionDB, UserDB
+from app.modelli import (
+    AccountDeletionDB,
+    CategoryDB,
+    CurrentAccountDB,
+    TransactionDB,
+    UserDB,
+)
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -93,3 +100,30 @@ def test_transaction_zero_amount_rejected(db, user, account, category):
     with pytest.raises(IntegrityError) as error:
         db.commit()
     assert error.value.orig.diag.constraint_name == "ck_transactions_type_amount"
+
+
+def test_user_deletion_logged_by_trigger(db, user, account, category):
+    transaction = TransactionDB(
+        users_id=user.id,
+        current_accounts_id=account.id,
+        categories_id=category.id,
+        amount=Decimal("-13.70"),
+        type="outflows",
+        name="gelato",
+        date=date(2026, 10, 1),
+    )
+    db.add(transaction)
+    db.commit()
+    user_id = user.id
+    transaction_id = transaction.id
+    db.delete(user)
+    db.commit()
+    with Session(db.get_bind()) as new_db:
+        res = new_db.scalars(select(AccountDeletionDB)).all()
+        assert len(res) == 1
+        assert res[0].transactions_count == 1
+        assert res[0].reason is None
+        assert res[0].had_recurring is False
+        assert res[0].age_range == "55+"
+        assert new_db.get(UserDB, user_id) is None
+        assert new_db.get(TransactionDB, transaction_id) is None

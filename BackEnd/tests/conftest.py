@@ -61,7 +61,7 @@ def user(db):
     user = UserDB(
         name="Andrea",
         surname="Gialli",
-        date_of_birth=date(2005, 1, 3),
+        date_of_birth=date(1970, 1, 3),
         email="andrea@esmpio.com",
         password_hash="$jfafakjfdalkfjaj",
     )

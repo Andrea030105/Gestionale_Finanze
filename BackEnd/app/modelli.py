@@ -64,3 +64,17 @@ class TransactionDB(Base):
     description: Mapped[str | None] = mapped_column(Text)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2, asdecimal=True))
     date: Mapped[Date]
+
+
+class AccountDeletionDB(Base):
+    __tablename__ = "account_deletions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    deleted_month: Mapped[Date]
+    registered_month: Mapped[Date]
+    months_active: Mapped[int]
+    age_range: Mapped[str] = mapped_column(Text)
+    transactions_count: Mapped[int]
+    had_recurring: Mapped[bool]
+    had_goals: Mapped[bool]
+    reason: Mapped[str | None] = mapped_column(Text)
