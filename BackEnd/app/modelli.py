@@ -1,6 +1,7 @@
 from datetime import date, datetime
+from decimal import Decimal
 
-from sqlalchemy import DateTime, Text, func
+from sqlalchemy import DateTime, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -20,3 +21,18 @@ class UserDB(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CurrentAccountDB(Base):
+    __tablename__ = "current_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    users_id: Mapped[int]
+    name: Mapped[str] = mapped_column(Text)
+    account_type: Mapped[str] = mapped_column(Text, server_default="checking")
+    opening_balance: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2, asdecimal=True), server_default="0"
+    )
+    opening_date: Mapped[date] = mapped_column(server_default=func.current_date())
+    iban: Mapped[str | None] = mapped_column(String(34))
+    bic: Mapped[str | None] = mapped_column(String(11))
