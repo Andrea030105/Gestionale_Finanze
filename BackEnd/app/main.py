@@ -1,11 +1,14 @@
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.errori import integrity_error_handler
 
 app = FastAPI(title="Gestione Finanze")
+
+app.add_exception_handler(IntegrityError, integrity_error_handler)
 
 
 @app.get("/salute")
