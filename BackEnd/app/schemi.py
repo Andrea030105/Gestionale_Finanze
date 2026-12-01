@@ -202,3 +202,15 @@ class TransactionIn(BaseModel):
     @classmethod
     def check_date(cls, value):
         return check_transaction_date(value)
+
+
+class TransactionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    category_id: int = Field(validation_alias="categories_id")
+    type: str
+    name: str
+    description: str | None
+    amount: Decimal
+    date: date

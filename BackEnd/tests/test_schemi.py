@@ -2,12 +2,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
-from app.modelli import UserDB
+from app.modelli import TransactionDB, UserDB
 from app.schemi import (
     AccountUpdate,
     CategoryCreate,
     CategoryUpdate,
     TransactionIn,
+    TransactionOut,
     UserOut,
     UserRegister,
     age_on,
@@ -260,3 +261,22 @@ def test_transaction_date_before_1900_rejected():
         TransactionIn(**valid_transaction(date="1899-12-31"))
 
     assert "prima del 1900" in str(error.value)
+
+
+def test_transaction_out_reads_category_from_db_column():
+    transaction_db = TransactionDB(
+        id=5,
+        users_id=1,
+        current_accounts_id=1,
+        categories_id=3,
+        type="outflows",
+        name="Supermercato",
+        amount=Decimal("-30.00"),
+        date=date(2026, 11, 20),
+    )
+
+    data = TransactionOut.model_validate(transaction_db).model_dump()
+
+    assert data["category_id"] == 3
+    assert "categories_id" not in data
+    assert "users_id" not in data

@@ -86,6 +86,10 @@ FIELD_MESSAGES = {
     "account_type": "Scegli un tipo di conto valido",
     "opening_balance": "Inserisci un importo valido, con al massimo 2 decimali",
     "opening_date": "Inserisci una data valida",
+    "amount": "Inserisci un importo valido, con al massimo 2 decimali",
+    "date": "Inserisci una data valida",
+    "type": "Scegli se è un'entrata o un'uscita",
+    "category_id": "Scegli una categoria",
 }
 
 
