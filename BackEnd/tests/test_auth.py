@@ -210,3 +210,18 @@ def test_me_suspended_user_forbidden(client, db):
 
     assert response.status_code == 403
     assert response.json()["detail"]["code"] == "account_suspended"
+
+
+def test_logout_clears_cookie(client):
+    client.post("/auth/register", json=register_payload())
+
+    response = client.post("/auth/logout")
+
+    assert response.status_code == 204
+    assert client.get("/auth/me").status_code == 401
+
+
+def test_logout_without_login_ok(client):
+    response = client.post("/auth/logout")
+
+    assert response.status_code == 204
