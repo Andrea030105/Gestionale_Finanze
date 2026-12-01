@@ -16,6 +16,12 @@ from app.costanti import MIN_AGE
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
+def clean_email(value):
+    if isinstance(value, str):
+        return value.strip().lower()
+    return value
+
+
 def age_on(date_of_birth: date, today: date) -> int:
     age = today.year - date_of_birth.year
     birthday_not_yet = (today.month, today.day) < (
@@ -38,9 +44,7 @@ class UserRegister(BaseModel):
     @field_validator("email", mode="before")
     @classmethod
     def normalize_email(cls, value):
-        if isinstance(value, str):
-            return value.strip().lower()
-        return value
+        return clean_email(value)
 
     @field_validator("date_of_birth", mode="after")
     @classmethod
@@ -58,3 +62,13 @@ class UserOut(BaseModel):
     name: str
     surname: str
     email: str
+
+
+class UserLogin(BaseModel):
+    email: str
+    password: str = Field(max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value):
+        return clean_email(value)

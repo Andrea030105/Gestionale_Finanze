@@ -1,13 +1,15 @@
 from app.modelli import CategoryDB, CurrentAccountDB, UserDB
 from sqlalchemy import select
 
+LOGIN_PASSWORD = "una-password-lunga-abbastanza"
+
 
 def register_payload(**changes):
     data = {
         "name": "Mario",
         "surname": "Rossi",
         "email": "Mario.Rossi@Example.it",
-        "password": "una-password-lunga-abbastanza",
+        "password": LOGIN_PASSWORD,
         "date_of_birth": "1990-05-20",
         "privacy_accepted": True,
     }
@@ -90,3 +92,62 @@ def test_register_invalid_email_rejected(client):
 
     assert response.status_code == 422
     assert response.json()["detail"]["field"] == "email"
+
+
+def test_login_sets_auth_cookie(client):
+    client.post("/auth/register", json=register_payload())
+    client.cookies.clear()
+
+    response = client.post(
+        "/auth/login",
+        json={"email": "mario.rossi@example.it", "password": LOGIN_PASSWORD},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "mario.rossi@example.it"
+    assert "access_token" in response.cookies
+
+
+def test_login_email_is_case_insensitive(client):
+    client.post("/auth/register", json=register_payload())
+
+    response = client.post(
+        "/auth/login",
+        json={"email": "  MARIO.Rossi@EXAMPLE.it ", "password": LOGIN_PASSWORD},
+    )
+
+    assert response.status_code == 200
+
+
+def test_login_wrong_password_rejected(client):
+    client.post("/auth/register", json=register_payload())
+
+    response = client.post(
+        "/auth/login",
+        json={
+            "email": "mario.rossi@example.it",
+            "password": "password-sbagliata-ma-lunga",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "invalid_credentials"
+
+
+def test_login_unknown_email_same_response_as_wrong_password(client):
+    client.post("/auth/register", json=register_payload())
+
+    wrong_password = client.post(
+        "/auth/login",
+        json={
+            "email": "mario.rossi@example.it",
+            "password": "password-sbagliata-ma-lunga",
+        },
+    )
+    unknown_email = client.post(
+        "/auth/login",
+        json={"email": "nessuno@example.it", "password": "password-sbagliata-ma-lunga"},
+    )
+
+    assert unknown_email.status_code == 401
+    assert unknown_email.json() == wrong_password.json()

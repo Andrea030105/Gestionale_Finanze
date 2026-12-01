@@ -1,13 +1,20 @@
 import os
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.costanti import DEFAULT_CATEGORIES
 from app.database import get_db
 from app.modelli import CategoryDB, CurrentAccountDB, UserDB
-from app.schemi import UserOut, UserRegister
-from app.sicurezza import JWT_EXPIRE_MINUTES, create_access_token, hash_password
+from app.schemi import UserLogin, UserOut, UserRegister
+from app.sicurezza import (
+    DUMMY_PASSWORD_HASH,
+    JWT_EXPIRE_MINUTES,
+    create_access_token,
+    hash_password,
+    verify_password,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -46,6 +53,27 @@ def register(data: UserRegister, response: Response, db: Session = Depends(get_d
         CategoryDB(users_id=user.id, **category) for category in DEFAULT_CATEGORIES
     )
     db.commit()
+
+    set_auth_cookie(response, user.id)
+    return user
+
+
+@router.post("/login", response_model=UserOut)
+def login(data: UserLogin, response: Response, db: Session = Depends(get_db)):
+    user = db.scalars(select(UserDB).where(UserDB.email == data.email)).one_or_none()
+
+    password_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
+    password_ok = verify_password(data.password, password_hash)
+
+    if user is None or not password_ok:
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "code": "invalid_credentials",
+                "message": "Email o password non corretti",
+                "field": None,
+            },
+        )
 
     set_auth_cookie(response, user.id)
     return user

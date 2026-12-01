@@ -39,3 +39,6 @@ def decode_access_token(token: str) -> int | None:
     except jwt.InvalidTokenError:
         return None
     return int(payload["sub"])
+
+
+DUMMY_PASSWORD_HASH = hash_password("dummy-password-used-to-equalize-login-timing")
