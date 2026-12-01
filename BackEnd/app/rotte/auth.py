@@ -6,9 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.costanti import DEFAULT_CATEGORIES
 from app.database import get_db
+from app.dipendenze import get_current_user
 from app.modelli import CategoryDB, CurrentAccountDB, UserDB
 from app.schemi import UserLogin, UserOut, UserRegister
 from app.sicurezza import (
+    COOKIE_NAME,
     DUMMY_PASSWORD_HASH,
     JWT_EXPIRE_MINUTES,
     create_access_token,
@@ -18,7 +20,6 @@ from app.sicurezza import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-COOKIE_NAME = "access_token"
 
 COOKIE_SECURE = os.environ.get("ENV", "dev") != "dev"
 
@@ -76,4 +77,9 @@ def login(data: UserLogin, response: Response, db: Session = Depends(get_db)):
         )
 
     set_auth_cookie(response, user.id)
+    return user
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: UserDB = Depends(get_current_user)):
     return user

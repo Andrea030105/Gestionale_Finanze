@@ -1,4 +1,7 @@
+from datetime import datetime, timezone
+
 from app.modelli import CategoryDB, CurrentAccountDB, UserDB
+from app.sicurezza import COOKIE_NAME, create_access_token
 from sqlalchemy import select
 
 LOGIN_PASSWORD = "una-password-lunga-abbastanza"
@@ -151,3 +154,59 @@ def test_login_unknown_email_same_response_as_wrong_password(client):
 
     assert unknown_email.status_code == 401
     assert unknown_email.json() == wrong_password.json()
+
+
+def test_me_after_register_returns_user(client):
+    client.post("/auth/register", json=register_payload())
+
+    response = client.get("/auth/me")
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "mario.rossi@example.it"
+
+
+def test_me_without_cookie_unauthorized(client):
+    response = client.get("/auth/me")
+
+    assert response.status_code == 401
+    assert response.json()["detail"]["code"] == "not_authenticated"
+
+
+def test_me_with_invalid_token_unauthorized(client):
+    client.cookies.set(COOKIE_NAME, "not-a-real-token")
+
+    response = client.get("/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_me_with_expired_token_unauthorized(client):
+    user_id = client.post("/auth/register", json=register_payload()).json()["id"]
+    client.cookies.clear()
+    client.cookies.set(COOKIE_NAME, create_access_token(user_id, expire_minutes=-1))
+
+    response = client.get("/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_me_after_user_deleted_unauthorized(client, db):
+    user_id = client.post("/auth/register", json=register_payload()).json()["id"]
+    db.delete(db.get(UserDB, user_id))
+    db.commit()
+
+    response = client.get("/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_me_suspended_user_forbidden(client, db):
+    user_id = client.post("/auth/register", json=register_payload()).json()["id"]
+    user = db.get(UserDB, user_id)
+    user.suspended_at = datetime.now(timezone.utc)
+    db.commit()
+
+    response = client.get("/auth/me")
+
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "account_suspended"

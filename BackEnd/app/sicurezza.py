@@ -13,6 +13,8 @@ JWT_EXPIRE_MINUTES = int(os.environ["JWT_EXPIRE_MINUTES"])
 ALGORITHM = "HS256"
 calculator = PasswordHash.recommended()
 
+COOKIE_NAME = "access_token"
+
 
 def hash_password(password: str) -> str:
     return calculator.hash(password)
