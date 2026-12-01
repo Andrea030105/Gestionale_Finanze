@@ -214,3 +214,15 @@ class TransactionOut(BaseModel):
     description: str | None
     amount: Decimal
     date: date
+
+
+class TotalsOut(BaseModel):
+    inflows: Decimal
+    outflows: Decimal
+    net: Decimal
+
+
+class TransactionListOut(BaseModel):
+    items: list[TransactionOut]
+    count: int
+    totals: TotalsOut

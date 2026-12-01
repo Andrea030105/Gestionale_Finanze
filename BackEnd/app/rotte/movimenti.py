@@ -1,12 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dipendenze import get_current_user
 from app.modelli import CategoryDB, TransactionDB, UserDB
 from app.rotte.conto import get_user_account
-from app.schemi import TransactionIn, TransactionOut
+from app.schemi import (
+    TransactionIn,
+    TransactionListOut,
+    TransactionOut,
+    TransactionType,
+)
+from app.servizi.filtri import get_totals, transaction_conditions
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -117,3 +125,39 @@ def update_transaction(
     transaction.date = data.date
     db.commit()
     return transaction
+
+
+@router.get("", response_model=TransactionListOut)
+def list_transactions(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    transaction_type: TransactionType | None = Query(None, alias="type"),
+    category_id: list[int] | None = Query(None),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "invalid_date_range",
+                "message": "La data di fine non può essere prima della data di inizio",
+                "field": "date_to",
+            },
+        )
+    conditions = transaction_conditions(
+        user, date_from, date_to, transaction_type, category_id
+    )
+    items = db.scalars(
+        select(TransactionDB)
+        .where(*conditions)
+        .order_by(TransactionDB.date.desc(), TransactionDB.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    count = db.scalar(
+        select(func.count()).select_from(TransactionDB).where(*conditions)
+    )
+    return {"items": items, "count": count, "totals": get_totals(db, conditions)}

@@ -4,8 +4,8 @@ from app.schemi import today_rome
 from tests.helpers import find_category, transaction_payload
 
 
-def create_transaction(client, **changes):
-    category = find_category(client, "Spesa")
+def create_transaction(client, category_name="Spesa", **changes):
+    category = find_category(client, category_name)
     response = client.post(
         "/transactions", json=transaction_payload(category["id"], **changes)
     )
@@ -240,3 +240,106 @@ def test_update_transaction_of_other_user_not_found(alice_client, bob_client):
 
     assert response.status_code == 404
     assert alice_client.get(f"/transactions/{created['id']}").json() == created
+
+
+def amounts(response):
+    return [item["amount"] for item in response.json()["items"]]
+
+
+def test_list_transactions_without_login_unauthorized(client):
+    response = client.get("/transactions")
+
+    assert response.status_code == 401
+
+
+def test_list_transactions_empty(alice_client):
+    response = alice_client.get("/transactions")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [],
+        "count": 0,
+        "totals": {"inflows": "0.00", "outflows": "0.00", "net": "0.00"},
+    }
+
+
+def test_list_transactions_shows_only_own(alice_client, bob_client):
+    create_transaction(alice_client)
+
+    response = bob_client.get("/transactions")
+
+    assert response.json()["count"] == 0
+    assert response.json()["items"] == []
+
+
+def test_list_transactions_combined_filters(alice_client):
+    shopping = find_category(alice_client, "Spesa")
+    create_transaction(alice_client, amount="-30.00", date="2026-11-10")
+    create_transaction(alice_client, amount="-20.00", date="2026-12-01")
+    create_transaction(alice_client, "Casa", amount="-500.00", date="2026-11-05")
+    create_transaction(
+        alice_client, "Stipendio", type="inflows", amount="1000.00", date="2026-11-27"
+    )
+
+    response = alice_client.get(
+        "/transactions",
+        params={
+            "date_from": "2026-11-01",
+            "date_to": "2026-11-30",
+            "type": "outflows",
+            "category_id": shopping["id"],
+        },
+    )
+
+    assert amounts(response) == ["-30.00"]
+    assert response.json()["count"] == 1
+
+
+def test_list_transactions_many_categories(alice_client):
+    shopping = find_category(alice_client, "Spesa")
+    home = find_category(alice_client, "Casa")
+    create_transaction(alice_client, amount="-30.00", date="2026-11-10")
+    create_transaction(alice_client, "Casa", amount="-500.00", date="2026-11-05")
+    create_transaction(alice_client, "Bollette", amount="-80.00", date="2026-11-20")
+
+    response = alice_client.get(
+        "/transactions", params={"category_id": [shopping["id"], home["id"]]}
+    )
+
+    assert amounts(response) == ["-30.00", "-500.00"]
+
+
+def test_list_transactions_totals_ignore_pagination(alice_client):
+    create_transaction(alice_client, amount="-10.00", date="2026-11-01")
+    create_transaction(alice_client, amount="-20.00", date="2026-11-02")
+    create_transaction(alice_client, amount="-30.00", date="2026-11-03")
+
+    first_page = alice_client.get("/transactions", params={"limit": 2})
+    second_page = alice_client.get("/transactions", params={"limit": 2, "offset": 2})
+
+    assert amounts(first_page) == ["-30.00", "-20.00"]
+    assert amounts(second_page) == ["-10.00"]
+    for page in (first_page, second_page):
+        assert page.json()["count"] == 3
+        assert page.json()["totals"]["outflows"] == "-60.00"
+
+
+def test_list_transactions_keeps_archived_category_rows(alice_client):
+    create_transaction(alice_client)
+    category = find_category(alice_client, "Spesa")
+    alice_client.post(f"/categories/{category['id']}/archive")
+
+    response = alice_client.get("/transactions")
+
+    assert response.json()["count"] == 1
+
+
+def test_list_transactions_inverted_dates_rejected(alice_client):
+    response = alice_client.get(
+        "/transactions",
+        params={"date_from": "2026-12-31", "date_to": "2026-12-01"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_date_range"
+    assert response.json()["detail"]["field"] == "date_to"

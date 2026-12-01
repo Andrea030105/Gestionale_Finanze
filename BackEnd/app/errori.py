@@ -90,6 +90,8 @@ FIELD_MESSAGES = {
     "date": "Inserisci una data valida",
     "type": "Scegli se è un'entrata o un'uscita",
     "category_id": "Scegli una categoria",
+    "date_from": "Inserisci una data valida",
+    "date_to": "Inserisci una data valida",
 }
 
 
