@@ -1,9 +1,9 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 from app.modelli import UserDB
-from app.schemi import UserOut, UserRegister, age_on
+from app.schemi import AccountUpdate, UserOut, UserRegister, age_on, today_rome
 from pydantic import ValidationError
 
 
@@ -133,3 +133,44 @@ def test_user_out_hides_password_hash():
 
     assert data["email"] == "mario.rossi@example.it"
     assert "password_hash" not in data
+
+
+def test_account_update_keeps_only_sent_fields():
+    data = AccountUpdate(name="  Conto casa ")
+
+    assert data.model_dump(exclude_unset=True) == {"name": "Conto casa"}
+
+
+def test_account_update_rejects_null_name():
+    with pytest.raises(ValidationError) as error:
+        AccountUpdate(name=None)
+
+    assert "non può essere vuoto" in str(error.value)
+
+
+def test_account_update_accepts_today_as_opening_date():
+    assert AccountUpdate(opening_date=today_rome()).opening_date == today_rome()
+
+
+def test_account_update_rejects_future_opening_date():
+    with pytest.raises(ValidationError) as error:
+        AccountUpdate(opening_date=today_rome() + timedelta(days=1))
+
+    assert "nel futuro" in str(error.value)
+
+
+def test_account_update_rejects_opening_date_before_1900():
+    with pytest.raises(ValidationError) as error:
+        AccountUpdate(opening_date=date(1899, 12, 31))
+
+    assert "prima del 1900" in str(error.value)
+
+
+def test_account_update_rejects_three_decimals():
+    with pytest.raises(ValidationError):
+        AccountUpdate(opening_balance="10.123")
+
+
+def test_account_update_rejects_unknown_account_type():
+    with pytest.raises(ValidationError):
+        AccountUpdate(account_type="crypto")

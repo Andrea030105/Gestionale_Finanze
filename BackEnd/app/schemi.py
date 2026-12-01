@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -11,7 +12,7 @@ from pydantic import (
     field_validator,
 )
 
-from app.costanti import MIN_AGE
+from app.costanti import MIN_AGE, MIN_DATE
 
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -78,3 +79,44 @@ class UserLogin(BaseModel):
     @classmethod
     def normalize_email(cls, value):
         return clean_email(value)
+
+
+AccountType = Literal["checking", "card", "cash", "savings"]
+Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
+
+
+class AccountOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    account_type: str
+    opening_balance: Decimal
+    opening_date: date
+    iban: str | None
+    bic: str | None
+
+
+class AccountUpdate(BaseModel):
+    name: NonEmptyStr | None = None
+    account_type: AccountType | None = None
+    opening_balance: Money | None = None
+    opening_date: date | None = None
+
+    @field_validator(
+        "name", "account_type", "opening_balance", "opening_date", mode="before"
+    )
+    @classmethod
+    def reject_null(cls, value):
+        if value is None:
+            raise ValueError("Questo campo non può essere vuoto")
+        return value
+
+    @field_validator("opening_date", mode="after")
+    @classmethod
+    def check_opening_date(cls, value):
+        if value < MIN_DATE:
+            raise ValueError("La data del saldo iniziale non può essere prima del 1900")
+        if value > today_rome():
+            raise ValueError("La data del saldo iniziale non può essere nel futuro")
+        return value

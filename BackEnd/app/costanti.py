@@ -1,3 +1,5 @@
+from datetime import date
+
 PALETTE = [
     "red",
     "orange",
@@ -29,3 +31,5 @@ DEFAULT_CATEGORIES = [
 ]
 
 MIN_AGE = 14
+
+MIN_DATE = date(1900, 1, 1)
