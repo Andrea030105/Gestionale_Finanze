@@ -1,3 +1,7 @@
+from decimal import Decimal
+
+from app.modelli import TransactionDB
+
 LOGIN_PASSWORD = "una-password-lunga-abbastanza"
 
 
@@ -29,3 +33,18 @@ def transaction_payload(category_id, **changes):
     }
     data.update(changes)
     return data
+
+
+def add_transaction(db, account, category, amount, day):
+    amount = Decimal(amount)
+    db.add(
+        TransactionDB(
+            users_id=account.users_id,
+            current_accounts_id=account.id,
+            categories_id=category.id,
+            type="inflows" if amount > 0 else "outflows",
+            name="Movimento di prova",
+            amount=amount,
+            date=day,
+        )
+    )

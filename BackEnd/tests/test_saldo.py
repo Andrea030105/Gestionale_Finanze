@@ -1,23 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
-from app.modelli import TransactionDB
 from app.servizi.saldo import get_balance
-
-
-def add_transaction(db, account, category, amount, day):
-    amount = Decimal(amount)
-    db.add(
-        TransactionDB(
-            users_id=account.users_id,
-            current_accounts_id=account.id,
-            categories_id=category.id,
-            type="inflows" if amount > 0 else "outflows",
-            name="Movimento di prova",
-            amount=amount,
-            date=day,
-        )
-    )
+from tests.helpers import add_transaction
 
 
 def test_balance_counts_transactions_from_opening_date(db, account, category):
