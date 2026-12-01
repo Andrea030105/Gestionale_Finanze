@@ -12,7 +12,7 @@ from pydantic import (
     field_validator,
 )
 
-from app.costanti import MIN_AGE, MIN_DATE
+from app.costanti import MIN_AGE, MIN_DATE, PALETTE
 
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -119,3 +119,46 @@ class AccountUpdate(BaseModel):
         if value > today_rome():
             raise ValueError("La data del saldo iniziale non può essere nel futuro")
         return value
+
+
+def check_badge_color(value):
+    if value not in PALETTE:
+        raise ValueError("Scegli un colore della palette")
+    return value
+
+
+class CategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    badge_color: str
+    is_default: bool
+    archived_at: datetime | None
+
+
+class CategoryCreate(BaseModel):
+    name: NonEmptyStr
+    badge_color: str = "blue"
+
+    @field_validator("badge_color", mode="after")
+    @classmethod
+    def check_color(cls, value):
+        return check_badge_color(value)
+
+
+class CategoryUpdate(BaseModel):
+    name: NonEmptyStr | None = None
+    badge_color: str | None = None
+
+    @field_validator("name", "badge_color", mode="before")
+    @classmethod
+    def reject_null(cls, value):
+        if value is None:
+            raise ValueError("Questo campo non può essere vuoto")
+        return value
+
+    @field_validator("badge_color", mode="after")
+    @classmethod
+    def check_color(cls, value):
+        return check_badge_color(value)

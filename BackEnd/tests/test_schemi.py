@@ -1,9 +1,16 @@
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 
 import pytest
 from app.modelli import UserDB
-from app.schemi import AccountUpdate, UserOut, UserRegister, age_on, today_rome
+from app.schemi import (
+    AccountUpdate,
+    CategoryCreate,
+    CategoryUpdate,
+    UserOut,
+    UserRegister,
+    age_on,
+    today_rome,
+)
 from pydantic import ValidationError
 
 
@@ -98,12 +105,8 @@ def test_age_leap_day_after_birthday():
     assert age_on(date(2012, 2, 29), date(2026, 3, 1)) == 14
 
 
-def italian_today():
-    return datetime.now(ZoneInfo("Europe/Rome")).date()
-
-
 def test_register_too_young_rejected():
-    today = italian_today()
+    today = today_rome()
     data = valid_data()
     data["date_of_birth"] = date(today.year - 5, 1, 1)
 
@@ -174,3 +177,19 @@ def test_account_update_rejects_three_decimals():
 def test_account_update_rejects_unknown_account_type():
     with pytest.raises(ValidationError):
         AccountUpdate(account_type="crypto")
+
+
+def test_category_create_default_color_is_blue():
+    assert CategoryCreate(name="Palestra").badge_color == "blue"
+
+
+def test_category_create_unknown_color_rejected():
+    with pytest.raises(ValidationError) as error:
+        CategoryCreate(name="Palestra", badge_color="slate")
+
+    assert "palette" in str(error.value)
+
+
+def test_category_update_rejects_null_name():
+    with pytest.raises(ValidationError):
+        CategoryUpdate(name=None)
