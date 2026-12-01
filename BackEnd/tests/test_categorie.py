@@ -19,3 +19,72 @@ def test_list_categories_shows_only_own_categories(alice_client, bob_client):
 
     assert len(alice_ids) == 8
     assert alice_ids.isdisjoint(bob_ids)
+
+
+def find_category(client, name):
+    categories = client.get("/categories").json()
+    return next(c for c in categories if c["name"] == name)
+
+
+def test_update_category_without_login_unauthorized(client):
+    response = client.patch("/categories/1", json={"name": "Nuovo"})
+
+    assert response.status_code == 401
+
+
+def test_update_category_renames_and_recolors(alice_client):
+    category = find_category(alice_client, "Spesa")
+
+    response = alice_client.patch(
+        f"/categories/{category['id']}",
+        json={"name": "Supermercato", "badge_color": "lime"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Supermercato"
+    assert response.json()["badge_color"] == "lime"
+
+
+def test_update_category_unknown_color_rejected(alice_client):
+    category = find_category(alice_client, "Spesa")
+
+    response = alice_client.patch(
+        f"/categories/{category['id']}", json={"badge_color": "slate"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["field"] == "badge_color"
+
+
+def test_update_category_name_taken_conflict(alice_client):
+    category = find_category(alice_client, "Spesa")
+
+    response = alice_client.patch(
+        f"/categories/{category['id']}", json={"name": "casa"}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "category_name_taken"
+
+
+def test_update_category_of_other_user_not_found(alice_client, bob_client):
+    alice_category = find_category(alice_client, "Spesa")
+
+    response = bob_client.patch(
+        f"/categories/{alice_category['id']}", json={"name": "Rubata"}
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "category_not_found"
+    assert find_category(alice_client, "Spesa")["id"] == alice_category["id"]
+
+
+def test_update_category_other_user_same_response_as_missing(alice_client, bob_client):
+    alice_category = find_category(alice_client, "Spesa")
+
+    other_user = bob_client.patch(
+        f"/categories/{alice_category['id']}", json={"name": "X"}
+    )
+    missing = bob_client.patch("/categories/999999", json={"name": "X"})
+
+    assert other_user.json() == missing.json()
