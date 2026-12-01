@@ -83,6 +83,9 @@ FIELD_MESSAGES = {
     "password": "La password deve avere tra 15 e 128 caratteri",
     "date_of_birth": "Inserisci una data di nascita valida",
     "privacy_accepted": "Devi accettare l'informativa sulla privacy",
+    "account_type": "Scegli un tipo di conto valido",
+    "opening_balance": "Inserisci un importo valido, con al massimo 2 decimali",
+    "opening_date": "Inserisci una data valida",
 }
 
 
