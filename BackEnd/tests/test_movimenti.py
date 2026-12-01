@@ -1,0 +1,110 @@
+from datetime import timedelta
+
+from app.schemi import today_rome
+from tests.helpers import find_category, transaction_payload
+
+
+def test_create_transaction_without_login_unauthorized(client):
+    response = client.post("/transactions", json=transaction_payload(1))
+
+    assert response.status_code == 401
+
+
+def test_create_transaction(alice_client):
+    category = find_category(alice_client, "Spesa")
+
+    response = alice_client.post(
+        "/transactions", json=transaction_payload(category["id"])
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["category_id"] == category["id"]
+    assert body["type"] == "outflows"
+    assert body["amount"] == "-30.00"
+    assert body["date"] == "2026-12-01"
+    assert body["description"] is None
+
+
+def test_create_transaction_zero_amount_rejected(alice_client):
+    category = find_category(alice_client, "Spesa")
+
+    response = alice_client.post(
+        "/transactions", json=transaction_payload(category["id"], amount="0")
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": {
+            "code": "validation_error",
+            "message": "L'importo non può essere zero",
+            "field": "amount",
+        }
+    }
+
+
+def test_create_inflow_with_negative_amount_rejected(alice_client):
+    category = find_category(alice_client, "Stipendio")
+
+    response = alice_client.post(
+        "/transactions", json=transaction_payload(category["id"], type="inflows")
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["field"] == "amount"
+
+
+def test_create_transaction_future_date_rejected(alice_client):
+    category = find_category(alice_client, "Spesa")
+    tomorrow = today_rome() + timedelta(days=1)
+
+    response = alice_client.post(
+        "/transactions",
+        json=transaction_payload(category["id"], date=tomorrow.isoformat()),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["field"] == "date"
+
+
+def test_create_transaction_with_other_user_category_rejected(alice_client, bob_client):
+    bob_category = find_category(bob_client, "Spesa")
+
+    other_user = alice_client.post(
+        "/transactions", json=transaction_payload(bob_category["id"])
+    )
+    missing = alice_client.post("/transactions", json=transaction_payload(999999))
+
+    assert other_user.status_code == 422
+    assert other_user.json()["detail"]["code"] == "category_invalid"
+    assert other_user.json() == missing.json()
+
+
+def test_create_transaction_with_archived_category_rejected(alice_client):
+    category = find_category(alice_client, "Spesa")
+    alice_client.post(f"/categories/{category['id']}/archive")
+
+    response = alice_client.post(
+        "/transactions", json=transaction_payload(category["id"])
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "category_archived"
+
+
+def test_balance_follows_created_transactions(alice_client):
+    today = today_rome().isoformat()
+    salary = find_category(alice_client, "Stipendio")
+    shopping = find_category(alice_client, "Spesa")
+
+    alice_client.post(
+        "/transactions",
+        json=transaction_payload(
+            salary["id"], type="inflows", name="Stipendio", amount="1000.00", date=today
+        ),
+    )
+    alice_client.post(
+        "/transactions", json=transaction_payload(shopping["id"], date=today)
+    )
+
+    assert alice_client.get("/account").json()["balance"] == "970.00"

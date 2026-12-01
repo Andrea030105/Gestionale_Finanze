@@ -1,0 +1,58 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.dipendenze import get_current_user
+from app.modelli import CategoryDB, TransactionDB, UserDB
+from app.rotte.conto import get_user_account
+from app.schemi import TransactionIn, TransactionOut
+
+router = APIRouter(prefix="/transactions", tags=["transactions"])
+
+
+def category_error(code: str, message: str) -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail={"code": code, "message": message, "field": "category_id"},
+    )
+
+
+def get_active_category(db: Session, user: UserDB, category_id: int) -> CategoryDB:
+    category = db.scalars(
+        select(CategoryDB).where(
+            CategoryDB.users_id == user.id,
+            CategoryDB.id == category_id,
+        )
+    ).one_or_none()
+    if category is None:
+        raise category_error("category_invalid", "La categoria scelta non esiste")
+    if category.archived_at is not None:
+        raise category_error(
+            "category_archived",
+            "La categoria scelta è archiviata: riattivala o scegline un'altra",
+        )
+    return category
+
+
+@router.post("", status_code=201, response_model=TransactionOut)
+def create_transaction(
+    data: TransactionIn,
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_active_category(db, user, data.category_id)
+    account = get_user_account(db, user)
+    transaction = TransactionDB(
+        users_id=user.id,
+        current_accounts_id=account.id,
+        categories_id=data.category_id,
+        type=data.type,
+        name=data.name,
+        description=data.description,
+        amount=data.amount,
+        date=data.date,
+    )
+    db.add(transaction)
+    db.commit()
+    return transaction

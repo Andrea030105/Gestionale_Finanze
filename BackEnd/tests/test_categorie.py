@@ -1,3 +1,6 @@
+from tests.helpers import find_category
+
+
 def test_list_categories_without_login_unauthorized(client):
     response = client.get("/categories")
 
@@ -19,11 +22,6 @@ def test_list_categories_shows_only_own_categories(alice_client, bob_client):
 
     assert len(alice_ids) == 8
     assert alice_ids.isdisjoint(bob_ids)
-
-
-def find_category(client, name):
-    categories = client.get("/categories").json()
-    return next(c for c in categories if c["name"] == name)
 
 
 def test_update_category_without_login_unauthorized(client):
