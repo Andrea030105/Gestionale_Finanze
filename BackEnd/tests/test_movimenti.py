@@ -167,3 +167,76 @@ def test_delete_transaction_of_other_user_not_found(alice_client, bob_client):
 
     assert response.status_code == 404
     assert alice_client.get(f"/transactions/{created['id']}").status_code == 200
+
+
+def test_update_transaction_without_login_unauthorized(client):
+    response = client.put("/transactions/1", json=transaction_payload(1))
+
+    assert response.status_code == 401
+
+
+def test_update_transaction_replaces_all_fields(alice_client):
+    created = create_transaction(alice_client, description="Pane e latte")
+    category = find_category(alice_client, "Spesa")
+
+    response = alice_client.put(
+        f"/transactions/{created['id']}",
+        json=transaction_payload(category["id"], name="Mercato", amount="-45.50"),
+    )
+
+    assert response.status_code == 200
+    body = alice_client.get(f"/transactions/{created['id']}").json()
+    assert body["name"] == "Mercato"
+    assert body["amount"] == "-45.50"
+    assert body["description"] is None
+
+
+def test_update_transaction_keeps_its_archived_category(alice_client):
+    created = create_transaction(alice_client)
+    category = find_category(alice_client, "Spesa")
+    alice_client.post(f"/categories/{category['id']}/archive")
+
+    response = alice_client.put(
+        f"/transactions/{created['id']}",
+        json=transaction_payload(category["id"], amount="-12.00"),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["amount"] == "-12.00"
+
+
+def test_update_transaction_to_other_archived_category_rejected(alice_client):
+    created = create_transaction(alice_client)
+    home = find_category(alice_client, "Casa")
+    alice_client.post(f"/categories/{home['id']}/archive")
+
+    response = alice_client.put(
+        f"/transactions/{created['id']}", json=transaction_payload(home["id"])
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "category_archived"
+
+
+def test_update_transaction_to_other_user_category_rejected(alice_client, bob_client):
+    created = create_transaction(alice_client)
+    bob_category = find_category(bob_client, "Spesa")
+
+    response = alice_client.put(
+        f"/transactions/{created['id']}", json=transaction_payload(bob_category["id"])
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "category_invalid"
+
+
+def test_update_transaction_of_other_user_not_found(alice_client, bob_client):
+    created = create_transaction(alice_client)
+
+    response = bob_client.put(
+        f"/transactions/{created['id']}",
+        json=transaction_payload(created["category_id"], name="Rubato"),
+    )
+
+    assert response.status_code == 404
+    assert alice_client.get(f"/transactions/{created['id']}").json() == created

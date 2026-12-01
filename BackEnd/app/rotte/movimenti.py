@@ -97,3 +97,23 @@ def delete_transaction(
     transaction = get_user_transaction(db, user, transaction_id)
     db.delete(transaction)
     db.commit()
+
+
+@router.put("/{transaction_id}", response_model=TransactionOut)
+def update_transaction(
+    transaction_id: int,
+    data: TransactionIn,
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    transaction = get_user_transaction(db, user, transaction_id)
+    if data.category_id != transaction.categories_id:
+        get_active_category(db, user, data.category_id)
+    transaction.categories_id = data.category_id
+    transaction.type = data.type
+    transaction.name = data.name
+    transaction.description = data.description
+    transaction.amount = data.amount
+    transaction.date = data.date
+    db.commit()
+    return transaction
