@@ -5,10 +5,13 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.errori import integrity_error_handler
+from app.rotte import auth
 
 app = FastAPI(title="Gestione Finanze")
 
 app.add_exception_handler(IntegrityError, integrity_error_handler)
+
+app.include_router(auth.router)
 
 
 @app.get("/salute")
