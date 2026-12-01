@@ -86,8 +86,6 @@ Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
 
 
 class AccountOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
     name: str
     account_type: str
@@ -95,6 +93,7 @@ class AccountOut(BaseModel):
     opening_date: date
     iban: str | None
     bic: str | None
+    balance: Decimal
 
 
 class AccountUpdate(BaseModel):
