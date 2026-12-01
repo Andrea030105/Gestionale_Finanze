@@ -9,6 +9,7 @@ from pydantic import (
     EmailStr,
     Field,
     StringConstraints,
+    ValidationInfo,
     field_validator,
 )
 
@@ -164,3 +165,40 @@ class CategoryUpdate(BaseModel):
     @classmethod
     def check_color(cls, value):
         return check_badge_color(value)
+
+
+TransactionType = Literal["inflows", "outflows"]
+
+
+def check_transaction_date(value):
+    if value < MIN_DATE:
+        raise ValueError("La data non può essere prima del 1900")
+    if value > today_rome():
+        raise ValueError("La data non può essere nel futuro")
+    return value
+
+
+class TransactionIn(BaseModel):
+    category_id: int
+    type: TransactionType
+    name: NonEmptyStr
+    description: str | None = None
+    amount: Money
+    date: date
+
+    @field_validator("amount", mode="after")
+    @classmethod
+    def check_amount_sign(cls, value, info: ValidationInfo):
+        if value == 0:
+            raise ValueError("L'importo non può essere zero")
+        transaction_type = info.data.get("type")
+        if transaction_type == "inflows" and value < 0:
+            raise ValueError("Le entrate devono avere un importo positivo")
+        if transaction_type == "outflows" and value > 0:
+            raise ValueError("Le uscite devono avere un importo negativo")
+        return value
+
+    @field_validator("date", mode="after")
+    @classmethod
+    def check_date(cls, value):
+        return check_transaction_date(value)

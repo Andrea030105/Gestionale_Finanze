@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 from app.modelli import UserDB
@@ -6,6 +7,7 @@ from app.schemi import (
     AccountUpdate,
     CategoryCreate,
     CategoryUpdate,
+    TransactionIn,
     UserOut,
     UserRegister,
     age_on,
@@ -193,3 +195,68 @@ def test_category_create_unknown_color_rejected():
 def test_category_update_rejects_null_name():
     with pytest.raises(ValidationError):
         CategoryUpdate(name=None)
+
+
+def valid_transaction(**changes):
+    data = {
+        "category_id": 1,
+        "type": "outflows",
+        "name": "Supermercato",
+        "amount": "-30.00",
+        "date": today_rome().isoformat(),
+    }
+    data.update(changes)
+    return data
+
+
+def test_transaction_valid_outflow_accepted():
+    transaction = TransactionIn(**valid_transaction())
+
+    assert transaction.amount == Decimal("-30.00")
+    assert transaction.date == today_rome()
+
+
+def test_transaction_zero_amount_rejected():
+    with pytest.raises(ValidationError) as error:
+        TransactionIn(**valid_transaction(amount="0.00"))
+
+    assert "non può essere zero" in str(error.value)
+
+
+def test_transaction_inflow_with_negative_amount_rejected():
+    with pytest.raises(ValidationError) as error:
+        TransactionIn(**valid_transaction(type="inflows"))
+
+    assert "positivo" in str(error.value)
+
+
+def test_transaction_outflow_with_positive_amount_rejected():
+    with pytest.raises(ValidationError) as error:
+        TransactionIn(**valid_transaction(amount="30.00"))
+
+    assert "negativo" in str(error.value)
+
+
+def test_transaction_unknown_type_reports_only_type():
+    with pytest.raises(ValidationError) as error:
+        TransactionIn(**valid_transaction(type="abc"))
+
+    errors = error.value.errors()
+    assert len(errors) == 1
+    assert errors[0]["loc"] == ("type",)
+
+
+def test_transaction_future_date_rejected():
+    tomorrow = today_rome() + timedelta(days=1)
+
+    with pytest.raises(ValidationError) as error:
+        TransactionIn(**valid_transaction(date=tomorrow.isoformat()))
+
+    assert "nel futuro" in str(error.value)
+
+
+def test_transaction_date_before_1900_rejected():
+    with pytest.raises(ValidationError) as error:
+        TransactionIn(**valid_transaction(date="1899-12-31"))
+
+    assert "prima del 1900" in str(error.value)
