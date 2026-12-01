@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 
@@ -71,5 +72,37 @@ def integrity_error_handler(request: Request, exc: IntegrityError) -> JSONRespon
                 "message": error["message"],
                 "field": error["field"],
             }
+        },
+    )
+
+
+FIELD_MESSAGES = {
+    "name": "Il nome è obbligatorio",
+    "surname": "Il cognome è obbligatorio",
+    "email": "Inserisci un'email valida",
+    "password": "La password deve avere tra 15 e 128 caratteri",
+    "date_of_birth": "Inserisci una data di nascita valida",
+    "privacy_accepted": "Devi accettare l'informativa sulla privacy",
+}
+
+
+def validation_error_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    error = exc.errors()[0]
+
+    location = error.get("loc", ())
+    field = location[-1] if location and isinstance(location[-1], str) else None
+
+    original = error.get("ctx", {}).get("error")
+    if isinstance(original, ValueError):
+        message = str(original)
+    else:
+        message = FIELD_MESSAGES.get(field, "Dati non validi")
+
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": {"code": "validation_error", "message": message, "field": field}
         },
     )

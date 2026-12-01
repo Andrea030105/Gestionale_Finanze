@@ -56,6 +56,13 @@ def test_register_too_young_rejected(client):
     )
 
     assert response.status_code == 422
+    assert response.json() == {
+        "detail": {
+            "code": "validation_error",
+            "message": "Devi avere almeno 14 anni",
+            "field": "date_of_birth",
+        }
+    }
 
 
 def test_register_without_privacy_rejected(client):
@@ -64,3 +71,22 @@ def test_register_without_privacy_rejected(client):
     )
 
     assert response.status_code == 422
+    assert response.json()["detail"]["field"] == "privacy_accepted"
+    assert (
+        response.json()["detail"]["message"]
+        == "Devi accettare l'informativa sulla privacy"
+    )
+
+
+def test_register_short_password_rejected(client):
+    response = client.post("/auth/register", json=register_payload(password="a" * 14))
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["field"] == "password"
+
+
+def test_register_invalid_email_rejected(client):
+    response = client.post("/auth/register", json=register_payload(email="mario@"))
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["field"] == "email"
