@@ -4,6 +4,15 @@ from app.schemi import today_rome
 from tests.helpers import find_category, transaction_payload
 
 
+def create_transaction(client, **changes):
+    category = find_category(client, "Spesa")
+    response = client.post(
+        "/transactions", json=transaction_payload(category["id"], **changes)
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
 def test_create_transaction_without_login_unauthorized(client):
     response = client.post("/transactions", json=transaction_payload(1))
 
@@ -108,3 +117,53 @@ def test_balance_follows_created_transactions(alice_client):
     )
 
     assert alice_client.get("/account").json()["balance"] == "970.00"
+
+
+def test_read_transaction_without_login_unauthorized(client):
+    response = client.get("/transactions/1")
+
+    assert response.status_code == 401
+
+
+def test_read_transaction(alice_client):
+    created = create_transaction(alice_client)
+
+    response = alice_client.get(f"/transactions/{created['id']}")
+
+    assert response.status_code == 200
+    assert response.json() == created
+
+
+def test_read_transaction_of_other_user_not_found(alice_client, bob_client):
+    created = create_transaction(alice_client)
+
+    other_user = bob_client.get(f"/transactions/{created['id']}")
+    missing = bob_client.get("/transactions/999999")
+
+    assert other_user.status_code == 404
+    assert other_user.json()["detail"]["code"] == "transaction_not_found"
+    assert other_user.json() == missing.json()
+
+
+def test_delete_transaction_without_login_unauthorized(client):
+    response = client.delete("/transactions/1")
+
+    assert response.status_code == 401
+
+
+def test_delete_transaction(alice_client):
+    created = create_transaction(alice_client)
+
+    response = alice_client.delete(f"/transactions/{created['id']}")
+
+    assert response.status_code == 204
+    assert alice_client.get(f"/transactions/{created['id']}").status_code == 404
+
+
+def test_delete_transaction_of_other_user_not_found(alice_client, bob_client):
+    created = create_transaction(alice_client)
+
+    response = bob_client.delete(f"/transactions/{created['id']}")
+
+    assert response.status_code == 404
+    assert alice_client.get(f"/transactions/{created['id']}").status_code == 200

@@ -35,6 +35,27 @@ def get_active_category(db: Session, user: UserDB, category_id: int) -> Category
     return category
 
 
+def get_user_transaction(
+    db: Session, user: UserDB, transaction_id: int
+) -> TransactionDB:
+    transaction = db.scalars(
+        select(TransactionDB).where(
+            TransactionDB.users_id == user.id,
+            TransactionDB.id == transaction_id,
+        )
+    ).one_or_none()
+    if transaction is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "code": "transaction_not_found",
+                "message": "Movimento non trovato",
+                "field": None,
+            },
+        )
+    return transaction
+
+
 @router.post("", status_code=201, response_model=TransactionOut)
 def create_transaction(
     data: TransactionIn,
@@ -56,3 +77,23 @@ def create_transaction(
     db.add(transaction)
     db.commit()
     return transaction
+
+
+@router.get("/{transaction_id}", response_model=TransactionOut)
+def read_transaction(
+    transaction_id: int,
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return get_user_transaction(db, user, transaction_id)
+
+
+@router.delete("/{transaction_id}", status_code=204)
+def delete_transaction(
+    transaction_id: int,
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    transaction = get_user_transaction(db, user, transaction_id)
+    db.delete(transaction)
+    db.commit()
