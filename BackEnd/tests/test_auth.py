@@ -47,7 +47,6 @@ def test_register_duplicate_email_conflict(client, db):
 
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "email_taken"
-    # la seconda registrazione è stata annullata per intero: niente conto in più
     assert len(db.scalars(select(CurrentAccountDB)).all()) == 1
 
 

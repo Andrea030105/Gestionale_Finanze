@@ -12,7 +12,7 @@ from app.sicurezza import JWT_EXPIRE_MINUTES, create_access_token, hash_password
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 COOKIE_NAME = "access_token"
-# In locale si lavora in http: il cookie "secure" non verrebbe mai inviato.
+
 COOKIE_SECURE = os.environ.get("ENV", "dev") != "dev"
 
 
@@ -21,8 +21,7 @@ def set_auth_cookie(response: Response, user_id: int) -> None:
     response.set_cookie(
         key=COOKIE_NAME,
         value=token,
-        max_age=JWT_EXPIRE_MINUTES
-        * 60,  # max_age è in secondi, i minuti vanno convertiti
+        max_age=JWT_EXPIRE_MINUTES * 60,
         httponly=True,
         samesite="lax",
         secure=COOKIE_SECURE,
@@ -40,13 +39,13 @@ def register(data: UserRegister, response: Response, db: Session = Depends(get_d
         date_of_birth=data.date_of_birth,
     )
     db.add(user)
-    db.flush()  # INSERT inviato: Postgres genera user.id, ma non è ancora definitivo
+    db.flush()
 
     db.add(CurrentAccountDB(users_id=user.id, name="Conto principale"))
     db.add_all(
         CategoryDB(users_id=user.id, **category) for category in DEFAULT_CATEGORIES
     )
-    db.commit()  # un solo commit: utente, conto e categorie insieme o niente
+    db.commit()
 
     set_auth_cookie(response, user.id)
     return user
