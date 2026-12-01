@@ -22,6 +22,13 @@ def clean_email(value):
     return value
 
 
+ROME = ZoneInfo("Europe/Rome")
+
+
+def today_rome() -> date:
+    return datetime.now(ROME).date()
+
+
 def age_on(date_of_birth: date, today: date) -> int:
     age = today.year - date_of_birth.year
     birthday_not_yet = (today.month, today.day) < (
@@ -49,8 +56,7 @@ class UserRegister(BaseModel):
     @field_validator("date_of_birth", mode="after")
     @classmethod
     def check_min_age(cls, value):
-        today = datetime.now(ZoneInfo("Europe/Rome")).date()
-        if age_on(value, today) < MIN_AGE:
+        if age_on(value, today_rome()) < MIN_AGE:
             raise ValueError(f"Devi avere almeno {MIN_AGE} anni")
         return value
 
