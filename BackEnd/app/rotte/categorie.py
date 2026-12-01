@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dipendenze import get_current_user
 from app.modelli import CategoryDB, UserDB
-from app.schemi import CategoryOut, CategoryUpdate
+from app.schemi import CategoryCreate, CategoryOut, CategoryUpdate
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 
@@ -80,4 +80,43 @@ def restore_category(
     if category.archived_at is not None:
         category.archived_at = None
         db.commit()
+    return category
+
+
+@router.post("", status_code=201, response_model=CategoryOut)
+def create_category(
+    data: CategoryCreate,
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing = db.scalars(
+        select(CategoryDB).where(
+            CategoryDB.users_id == user.id,
+            func.lower(CategoryDB.name) == func.lower(data.name),
+        )
+    ).one_or_none()
+    if existing is not None and existing.archived_at:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "category_archived_exists",
+                "message": "Esiste già una categoria archiviata con questo nome: vuoi riattivarla?",
+                "field": "name",
+                "category_id": existing.id,
+            },
+        )
+    if existing is not None:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "category_name_taken",
+                "message": "Esiste già una categoria con questo nome",
+                "field": "name",
+            },
+        )
+    category = CategoryDB(
+        users_id=user.id, name=data.name, badge_color=data.badge_color
+    )
+    db.add(category)
+    db.commit()
     return category

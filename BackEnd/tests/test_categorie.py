@@ -152,3 +152,55 @@ def test_archive_category_of_other_user_not_found(alice_client, bob_client):
 
     assert response.status_code == 404
     assert find_category(alice_client, "Spesa")["archived_at"] is None
+
+
+def test_create_category_without_login_unauthorized(client):
+    response = client.post("/categories", json={"name": "Palestra"})
+
+    assert response.status_code == 401
+
+
+def test_create_category(alice_client):
+    response = alice_client.post("/categories", json={"name": "  Palestra  "})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["name"] == "Palestra"
+    assert body["badge_color"] == "blue"
+    assert body["is_default"] is False
+    assert body["archived_at"] is None
+
+
+def test_create_category_ignores_is_default(alice_client):
+    response = alice_client.post(
+        "/categories", json={"name": "Palestra", "is_default": True}
+    )
+
+    assert response.status_code == 201
+    assert response.json()["is_default"] is False
+
+
+def test_create_category_active_name_taken(alice_client):
+    response = alice_client.post("/categories", json={"name": "spesa"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "category_name_taken"
+
+
+def test_create_category_archived_name_proposes_restore(alice_client):
+    category = find_category(alice_client, "Spesa")
+    alice_client.post(f"/categories/{category['id']}/archive")
+
+    response = alice_client.post("/categories", json={"name": "SPESA"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "category_archived_exists"
+    assert response.json()["detail"]["category_id"] == category["id"]
+
+
+def test_same_category_name_allowed_for_different_users(alice_client, bob_client):
+    alice_response = alice_client.post("/categories", json={"name": "Palestra"})
+    bob_response = bob_client.post("/categories", json={"name": "Palestra"})
+
+    assert alice_response.status_code == 201
+    assert bob_response.status_code == 201
