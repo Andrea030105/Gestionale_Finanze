@@ -1,9 +1,23 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
+from app.costanti import MIN_AGE
+
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+def age_on(date_of_birth: date, today: date) -> int:
+    age = today.year - date_of_birth.year
+    birthday_not_yet = (today.month, today.day) < (
+        date_of_birth.month,
+        date_of_birth.day,
+    )
+    if birthday_not_yet:
+        return age - 1
+    return age
 
 
 class UserRegister(BaseModel):
@@ -19,4 +33,12 @@ class UserRegister(BaseModel):
     def normalize_email(cls, value):
         if isinstance(value, str):
             return value.strip().lower()
+        return value
+
+    @field_validator("date_of_birth", mode="after")
+    @classmethod
+    def check_min_age(cls, value):
+        today = datetime.now(ZoneInfo("Europe/Rome")).date()
+        if age_on(value, today) < MIN_AGE:
+            raise ValueError(f"Devi avere almeno {MIN_AGE} anni")
         return value

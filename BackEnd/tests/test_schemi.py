@@ -1,5 +1,8 @@
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
 import pytest
-from app.schemi import UserRegister
+from app.schemi import UserRegister, age_on
 from pydantic import ValidationError
 
 
@@ -76,3 +79,40 @@ def test_register_password_max_length_accepted():
     user = UserRegister(**data)
 
     assert user.password == "a" * 128
+
+
+def test_age_before_birthday():
+    assert age_on(date(2012, 12, 20), date(2026, 12, 1)) == 13
+
+
+def test_age_on_birthday():
+    assert age_on(date(2012, 12, 20), date(2026, 12, 20)) == 14
+
+
+def test_age_leap_day_before_birthday():
+    assert age_on(date(2012, 2, 29), date(2026, 2, 28)) == 13
+
+
+def test_age_leap_day_after_birthday():
+    assert age_on(date(2012, 2, 29), date(2026, 3, 1)) == 14
+
+
+def italian_today():
+    return datetime.now(ZoneInfo("Europe/Rome")).date()
+
+
+def test_register_too_young_rejected():
+    today = italian_today()
+    data = valid_data()
+    data["date_of_birth"] = date(today.year - 5, 1, 1)
+
+    with pytest.raises(ValidationError) as error:
+        UserRegister(**data)
+
+    assert "14 anni" in str(error.value)
+
+
+def test_register_adult_accepted():
+    user = UserRegister(**valid_data())
+
+    assert user.date_of_birth == date(1990, 5, 20)

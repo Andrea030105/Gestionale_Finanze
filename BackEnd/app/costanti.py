@@ -27,3 +27,5 @@ DEFAULT_CATEGORIES = [
     {"name": "Tempo libero", "badge_color": "violet", "is_default": False},
     {"name": "Altro", "badge_color": "teal", "is_default": True},
 ]
+
+MIN_AGE = 14
