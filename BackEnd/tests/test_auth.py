@@ -3,21 +3,7 @@ from datetime import datetime, timezone
 from app.modelli import CategoryDB, CurrentAccountDB, UserDB
 from app.sicurezza import COOKIE_NAME, create_access_token
 from sqlalchemy import select
-
-LOGIN_PASSWORD = "una-password-lunga-abbastanza"
-
-
-def register_payload(**changes):
-    data = {
-        "name": "Mario",
-        "surname": "Rossi",
-        "email": "Mario.Rossi@Example.it",
-        "password": LOGIN_PASSWORD,
-        "date_of_birth": "1990-05-20",
-        "privacy_accepted": True,
-    }
-    data.update(changes)
-    return data
+from tests.helpers import LOGIN_PASSWORD, register_payload
 
 
 def test_register_creates_user_account_and_categories(client, db):
@@ -225,3 +211,8 @@ def test_logout_without_login_ok(client):
     response = client.post("/auth/logout")
 
     assert response.status_code == 204
+
+
+def test_two_clients_keep_separate_sessions(alice_client, bob_client):
+    assert alice_client.get("/auth/me").json()["email"] == "alice@example.it"
+    assert bob_client.get("/auth/me").json()["email"] == "bob@example.it"

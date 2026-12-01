@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from tests.helpers import register_payload
 
 load_dotenv()
 
@@ -84,3 +85,24 @@ def category(db, user):
     db.add(category)
     db.commit()
     return category
+
+
+@pytest.fixture()
+def alice_client(client):
+    response = client.post(
+        "/auth/register",
+        json=register_payload(name="Alice", email="alice@example.it"),
+    )
+    assert response.status_code == 201
+    return client
+
+
+@pytest.fixture()
+def bob_client(client):
+    bob = TestClient(app)
+    response = bob.post(
+        "/auth/register",
+        json=register_payload(name="Bob", email="bob@example.it"),
+    )
+    assert response.status_code == 201
+    return bob
