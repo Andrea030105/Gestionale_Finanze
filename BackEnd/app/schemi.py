@@ -81,6 +81,12 @@ class UserLogin(BaseModel):
         return clean_email(value)
 
 
+def reject_null(value):
+    if value is None:
+        raise ValueError("Questo campo non può essere vuoto")
+    return value
+
+
 AccountType = Literal["checking", "card", "cash", "savings"]
 Money = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
 
@@ -106,10 +112,8 @@ class AccountUpdate(BaseModel):
         "name", "account_type", "opening_balance", "opening_date", mode="before"
     )
     @classmethod
-    def reject_null(cls, value):
-        if value is None:
-            raise ValueError("Questo campo non può essere vuoto")
-        return value
+    def check_not_null(cls, value):
+        return reject_null(value)
 
     @field_validator("opening_date", mode="after")
     @classmethod
@@ -153,10 +157,8 @@ class CategoryUpdate(BaseModel):
 
     @field_validator("name", "badge_color", mode="before")
     @classmethod
-    def reject_null(cls, value):
-        if value is None:
-            raise ValueError("Questo campo non può essere vuoto")
-        return value
+    def check_not_null(cls, value):
+        return reject_null(value)
 
     @field_validator("badge_color", mode="after")
     @classmethod
