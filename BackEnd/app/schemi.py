@@ -2,7 +2,14 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
 from app.costanti import MIN_AGE
 
@@ -42,3 +49,12 @@ class UserRegister(BaseModel):
         if age_on(value, today) < MIN_AGE:
             raise ValueError(f"Devi avere almeno {MIN_AGE} anni")
         return value
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    surname: str
+    email: str

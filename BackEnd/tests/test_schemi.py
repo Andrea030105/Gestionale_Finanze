@@ -2,7 +2,8 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
-from app.schemi import UserRegister, age_on
+from app.modelli import UserDB
+from app.schemi import UserOut, UserRegister, age_on
 from pydantic import ValidationError
 
 
@@ -116,3 +117,19 @@ def test_register_adult_accepted():
     user = UserRegister(**valid_data())
 
     assert user.date_of_birth == date(1990, 5, 20)
+
+
+def test_user_out_hides_password_hash():
+    user_db = UserDB(
+        id=1,
+        name="Mario",
+        surname="Rossi",
+        email="mario.rossi@example.it",
+        password_hash="$argon2id$fake",
+        date_of_birth=date(1990, 5, 20),
+    )
+
+    data = UserOut.model_validate(user_db).model_dump()
+
+    assert data["email"] == "mario.rossi@example.it"
+    assert "password_hash" not in data
