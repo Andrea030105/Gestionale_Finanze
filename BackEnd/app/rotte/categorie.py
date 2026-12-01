@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -52,4 +54,30 @@ def update_category(
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(category, field, value)
     db.commit()
+    return category
+
+
+@router.post("/{category_id}/archive", response_model=CategoryOut)
+def archive_category(
+    category_id: int,
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    category = get_user_category(db, user, category_id)
+    if category.archived_at is None:
+        category.archived_at = datetime.now(timezone.utc)
+        db.commit()
+    return category
+
+
+@router.post("/{category_id}/restore", response_model=CategoryOut)
+def restore_category(
+    category_id: int,
+    user: UserDB = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    category = get_user_category(db, user, category_id)
+    if category.archived_at is not None:
+        category.archived_at = None
+        db.commit()
     return category
