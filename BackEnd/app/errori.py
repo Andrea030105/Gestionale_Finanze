@@ -92,7 +92,6 @@ FIELD_MESSAGES = {
     "category_id": "Scegli una categoria",
     "date_from": "Inserisci una data valida",
     "date_to": "Inserisci una data valida",
-    "reason": "Scegli un motivo dall'elenco",
 }
 
 

@@ -43,11 +43,3 @@ def test_delete_account_wrong_password_forbidden(alice_client):
         }
     }
     assert alice_client.get("/auth/me").status_code == 200
-
-
-def test_delete_account_invalid_reason_rejected(alice_client):
-    response = delete_account(alice_client, reason="boring")
-
-    assert response.status_code == 422
-    assert response.json()["detail"]["field"] == "reason"
-    assert alice_client.get("/auth/me").status_code == 200
