@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.errori import integrity_error_handler, validation_error_handler
-from app.rotte import auth, categorie, conto, dashboard, movimenti
+from app.rotte import auth, categorie, conto, dashboard, movimenti, profilo
 
 app = FastAPI(title="Gestione Finanze")
 
@@ -18,6 +18,7 @@ app.include_router(conto.router)
 app.include_router(categorie.router)
 app.include_router(movimenti.router)
 app.include_router(dashboard.router)
+app.include_router(profilo.router)
 
 
 @app.get("/salute")

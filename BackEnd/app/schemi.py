@@ -238,3 +238,18 @@ class DashboardOut(BaseModel):
     has_data: bool
     balance_now: Decimal
     monthly: list[MonthlyOut]
+
+
+DeletionReason = Literal[
+    "too_complicated",
+    "missing_features",
+    "other_app",
+    "privacy",
+    "not_needed",
+    "other",
+]
+
+
+class AccountDeletionIn(BaseModel):
+    password: str = Field(max_length=128)
+    reason: DeletionReason | None = None
