@@ -37,6 +37,16 @@ def set_auth_cookie(response: Response, user_id: int) -> None:
     )
 
 
+def clear_auth_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=COOKIE_NAME,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=COOKIE_SECURE,
+    )
+
+
 @router.post("/register", status_code=201, response_model=UserOut)
 def register(data: UserRegister, response: Response, db: Session = Depends(get_db)):
     user = UserDB(
@@ -87,10 +97,4 @@ def me(user: UserDB = Depends(get_current_user)):
 
 @router.post("/logout", status_code=204)
 def logout(response: Response):
-    response.delete_cookie(
-        key=COOKIE_NAME,
-        path="/",
-        httponly=True,
-        samesite="lax",
-        secure=COOKIE_SECURE,
-    )
+    clear_auth_cookie(response)
