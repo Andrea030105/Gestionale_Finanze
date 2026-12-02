@@ -106,3 +106,9 @@ def bob_client(client):
     )
     assert response.status_code == 201
     return bob
+
+
+@pytest.fixture()
+def client_db(client):
+    with Session(engine_test) as db:
+        yield db
