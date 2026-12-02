@@ -234,21 +234,7 @@ class MonthlyOut(BaseModel):
     outflows: Decimal
 
 
-class CategoryTotalOut(BaseModel):
-    category_id: int
-    name: str
-    color: str
-    total: Decimal
-
-
-class BalancePointOut(BaseModel):
-    month: str
-    balance: Decimal
-
-
 class DashboardOut(BaseModel):
     has_data: bool
     balance_now: Decimal
     monthly: list[MonthlyOut]
-    by_category: list[CategoryTotalOut]
-    balance_history: list[BalancePointOut]
