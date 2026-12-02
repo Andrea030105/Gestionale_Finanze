@@ -1,16 +1,7 @@
 from datetime import timedelta
 
 from app.schemi import today_rome
-from tests.helpers import find_category, transaction_payload
-
-
-def create_transaction(client, category_name="Spesa", **changes):
-    category = find_category(client, category_name)
-    response = client.post(
-        "/transactions", json=transaction_payload(category["id"], **changes)
-    )
-    assert response.status_code == 201
-    return response.json()
+from tests.helpers import create_transaction, find_category, transaction_payload
 
 
 def test_create_transaction_without_login_unauthorized(client):

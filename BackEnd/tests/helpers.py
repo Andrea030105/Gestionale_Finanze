@@ -48,3 +48,12 @@ def add_transaction(db, account, category, amount, day):
             date=day,
         )
     )
+
+
+def create_transaction(client, category_name="Spesa", **changes):
+    category = find_category(client, category_name)
+    response = client.post(
+        "/transactions", json=transaction_payload(category["id"], **changes)
+    )
+    assert response.status_code == 201
+    return response.json()

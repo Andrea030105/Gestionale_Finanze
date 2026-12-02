@@ -64,6 +64,18 @@ def get_user_transaction(
     return transaction
 
 
+def check_date_range(date_from: date | None, date_to: date | None) -> None:
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "invalid_date_range",
+                "message": "La data di fine non può essere prima della data di inizio",
+                "field": "date_to",
+            },
+        )
+
+
 @router.post("", status_code=201, response_model=TransactionOut)
 def create_transaction(
     data: TransactionIn,
@@ -138,15 +150,7 @@ def list_transactions(
     user: UserDB = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if date_from is not None and date_to is not None and date_from > date_to:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "code": "invalid_date_range",
-                "message": "La data di fine non può essere prima della data di inizio",
-                "field": "date_to",
-            },
-        )
+    check_date_range(date_from, date_to)
     conditions = transaction_conditions(
         user, date_from, date_to, transaction_type, category_id
     )
