@@ -145,6 +145,7 @@ def list_transactions(
     date_to: date | None = None,
     transaction_type: TransactionType | None = Query(None, alias="type"),
     category_id: list[int] | None = Query(None),
+    name: str | None = None,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     user: UserDB = Depends(get_current_user),
@@ -152,7 +153,7 @@ def list_transactions(
 ):
     check_date_range(date_from, date_to)
     conditions = transaction_conditions(
-        user, date_from, date_to, transaction_type, category_id
+        user, date_from, date_to, transaction_type, category_id, name
     )
     items = db.scalars(
         select(TransactionDB)

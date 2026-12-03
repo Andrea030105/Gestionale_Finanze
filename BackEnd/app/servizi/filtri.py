@@ -15,6 +15,7 @@ def transaction_conditions(
     date_to: date | None = None,
     transaction_type: str | None = None,
     category_ids: list[int] | None = None,
+    name: str | None = None,
 ) -> list:
     conditions = [TransactionDB.users_id == user.id]
     if date_from is not None:
@@ -25,6 +26,8 @@ def transaction_conditions(
         conditions.append(TransactionDB.type == transaction_type)
     if category_ids:
         conditions.append(TransactionDB.categories_id.in_(category_ids))
+    if name:
+        conditions.append(TransactionDB.name.ilike(f"%{name}%"))
     return conditions
 
 

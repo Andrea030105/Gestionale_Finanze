@@ -334,3 +334,25 @@ def test_list_transactions_inverted_dates_rejected(alice_client):
     assert response.status_code == 422
     assert response.json()["detail"]["code"] == "invalid_date_range"
     assert response.json()["detail"]["field"] == "date_to"
+
+
+def test_list_transactions_filter_by_name(alice_client):
+    create_transaction(alice_client, amount="-30.00", date="2026-11-10")
+    create_transaction(
+        alice_client,
+        "Stipendio",
+        type="inflows",
+        name="Stipendio",
+        amount="1000.00",
+        date="2026-11-27",
+    )
+
+    response = alice_client.get("/transactions", params={"name": "MERCATO"})
+
+    assert amounts(response) == ["-30.00"]
+    assert response.json()["count"] == 1
+    assert response.json()["totals"] == {
+        "inflows": "0.00",
+        "outflows": "-30.00",
+        "net": "-30.00",
+    }
